@@ -61,6 +61,9 @@ namespace InkEmber.Editor
                 // No Content-Encoding configuration is required for the first CI artifact.
                 // This increases download size; production should review compression.
                 PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+                // Name the build files by their content, so a browser never mixes a cached file from an
+                // older build with newer code (that crashed on load: "memory access out of bounds").
+                PlayerSettings.WebGL.nameFilesAsHashes = true;
                 string output = Path.GetFullPath("build/WebGL");
                 Directory.CreateDirectory(output);
                 BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

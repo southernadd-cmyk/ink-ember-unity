@@ -165,7 +165,7 @@ namespace InkEmber
             shown = new Cell[n];
             slots = new Transform[n];
             ghosts = new Transform[spots]; rings = new Transform[spots]; columns = new Transform[spots]; lids = new Transform[spots];
-            rodMesh = Prism(10, 0.028f, h * Layer + 0.3f, 0f, true);
+            rodMesh = Prism(10, 0.028f, h * Layer, 0f, true);
             columnMesh = flat ? Box(new Vector3(Spot * 0.96f, h * Spot + 0.1f, 0.5f)) : Prism(20, DiscRadius * 1.18f, h * Layer + 0.2f, 0f, true);
 
             float ex = w * Spot / 2f, ez = d * Spot / 2f;
@@ -176,9 +176,9 @@ namespace InkEmber
             }
             else
             {
-                Solid(towerFrame, "Base", Box(new Vector3(w * Spot + 0.7f, 0.2f, d * Spot + 0.7f)), new Vector3(0, -0.1f, 0), Wood, 0.02f);
+                Solid(towerFrame, "Base", Box(new Vector3(w * Spot + 0.7f, 0.2f, d * Spot + 0.7f)), new Vector3(0, -0.1f, 0), Wood, 0.035f);
                 for (int spot = 0; spot < spots; spot++)
-                    Solid(towerFrame, "Rod", rodMesh, TowerSpot(spot) + Vector3.up * (h * Layer + 0.3f) / 2f, PaleBamboo, 0f);
+                    Solid(towerFrame, "Rod", rodMesh, TowerSpot(spot) + Vector3.up * (h * Layer) / 2f, PaleBamboo, 0f);
                 // A bamboo rim at every tray: the steamer baskets.
                 for (int z = 0; z <= h; z++)
                 {
@@ -208,7 +208,7 @@ namespace InkEmber
                 shadow.AddComponent<MeshFilter>().sharedMesh = quadMesh;
                 var mr = shadow.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = new Material(blot) { mainTexture = BlotTexture() };
-                mr.sharedMaterial.color = new Color(Ink.r, Ink.g, Ink.b, 0.3f);
+                mr.sharedMaterial.color = new Color(Ink.r, Ink.g, Ink.b, 0.45f);
             }
             for (int i = 0; i < n; i++)
             {
@@ -304,7 +304,7 @@ namespace InkEmber
             p.mf.sharedMesh = stone ? stoneMesh : discMesh;
             Color owner = c.Owner == Side.You ? YouColour : RivalColour;
             Color colour = c.State == CellState.Steaming ? SteamColour : c.State == CellState.Wall ? Wood : stone ? StoneColour : owner;
-            Paint(p.mr, colour, 0.032f);
+            Paint(p.mr, colour, 0.045f);
             // A stone carries its owner's seal; a live chip shows the chip.
             bool seal = c.State == CellState.Stone, chip = !stone && c.Chip != Chip.Plain;
             p.inlay.gameObject.SetActive(seal || chip);
