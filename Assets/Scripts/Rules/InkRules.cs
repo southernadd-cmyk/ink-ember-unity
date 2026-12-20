@@ -262,7 +262,7 @@ namespace InkEmber.Rules
             {
                 Seals[(int)me]--;
                 nextLock = m.Column;
-                Events.Add(Name(me) + " sealed a stone in column " + (m.Column + 1) + ": column " + (m.Column + 1) + " is locked for " + Name(them, true) + " next turn.");
+                Events.Add(Name(me) + " sealed a stone in column " + (m.Column + 1) + ": column " + (m.Column + 1) + " is locked for " + NextTurn(them) + ".");
                 EndTurn(me, nextLock, -1);
                 return true;
             }
@@ -272,7 +272,7 @@ namespace InkEmber.Rules
             if (m.Chip == Chip.Steamer)
             {
                 Cells[Index(m.Column, row)] = new Cell { Owner = me, State = CellState.Steaming, Chip = Chip.Steamer };
-                Events.Add(Name(me) + " dropped a steaming counter in column " + (m.Column + 1) + ", row " + (row + 1) + ". It turns into " + Possessive(me) + " after " + Name(them, true) + " next turn.");
+                Events.Add(Name(me) + " dropped a steaming counter in column " + (m.Column + 1) + ", row " + (row + 1) + ". It turns into " + Possessive(me) + " after " + NextTurn(them) + ".");
             }
             else
             {
@@ -291,11 +291,11 @@ namespace InkEmber.Rules
                     break;
                 case Chip.Chilli:
                     nextLock = m.Target;
-                    Events.Add("Column " + (m.Target + 1) + " is locked for " + Name(them, true) + " next turn.");
+                    Events.Add("Column " + (m.Target + 1) + " is locked for " + NextTurn(them) + ".");
                     break;
                 case Chip.Spark:
                     nextLock = m.Column;
-                    Events.Add("Column " + (m.Column + 1) + " is locked for " + Name(them, true) + " next turn.");
+                    Events.Add("Column " + (m.Column + 1) + " is locked for " + NextTurn(them) + ".");
                     break;
                 case Chip.Gong:
                     nextForce = m.Column;
@@ -446,6 +446,7 @@ namespace InkEmber.Rules
 
         // ── Words ────────────────────────────────────────────────
         public static string Name(Side s, bool lower = false) { return s == Side.You ? (lower ? "you" : "You") : (lower ? "the rival" : "The rival"); }
+        public static string NextTurn(Side s) { return s == Side.You ? "your next turn" : "the rival's next turn"; }
         public static string Possessive(Side s) { return s == Side.You ? "yours" : "the rival's"; }
 
         public string LineWords(int[] cells)

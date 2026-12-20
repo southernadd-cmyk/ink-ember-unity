@@ -54,6 +54,13 @@ namespace InkEmber
             public int lastColumn = -1, lastRow = -1, lastOwner;
         }
 
+        // The match exists before any message from the page can arrive: SendMessage works before
+        // the first frame, and Start only runs on the first frame.
+        private void Awake()
+        {
+            if (match == null) NewMatch(RivalStyle.Regular);
+        }
+
         private void Start()
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -70,7 +77,6 @@ namespace InkEmber
             stoneRival = MakeInk(new Color32(159, 58, 46, 255), true, true);
             steamInk = MakeInk(new Color32(150, 146, 134, 255), false, false);
             solid = new Texture2D(1, 1); solid.SetPixel(0, 0, Color.white); solid.Apply();
-            NewMatch(RivalStyle.Regular);
             Publish();
         }
 
@@ -129,8 +135,16 @@ namespace InkEmber
             int before = match.Score[1];
             if (!match.Apply(m)) return;
             justScored = match.Score[1] > before;
-            message = match.EventWords();
+            message = Named(match.EventWords());
             AfterMove();
+        }
+
+        // The engine says "the rival"; the page says who.
+        private string Named(string words)
+        {
+            string lower = rival.Name.StartsWith("The ") ? "the " + rival.Name.Substring(4) : rival.Name;
+            return words.Replace("The rival's", rival.Name + "'s").Replace("the rival's", lower + "'s")
+                        .Replace("The rival", rival.Name).Replace("the rival", lower);
         }
 
         private void AfterMove()
@@ -195,7 +209,7 @@ namespace InkEmber
                 while (paused) yield return null;
                 Move m = InkAI.Choose(match, rival, rng);
                 if (m == null || !match.Apply(m)) break;
-                message = match.EventWords().Replace("The rival", rival.Name);
+                message = Named(match.EventWords());
                 if (!match.Ended && match.Turn == Side.Rival) { Publish(); yield return new WaitForSecondsRealtime(1.5f); }
             }
             rivalThinking = false;
