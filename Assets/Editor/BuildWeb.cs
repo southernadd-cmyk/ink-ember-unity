@@ -32,6 +32,8 @@ namespace InkEmber.Editor
             game.washMaterial = MakeMaterial("Ink/Wash", "Assets/Generated/InkWash.mat");
             game.glowMaterial = MakeMaterial("Ink/Glow", "Assets/Generated/InkGlow.mat");
             game.paperMaterial = MakeMaterial("Ink/Paper", "Assets/Generated/InkPaper.mat");
+            game.blotMaterial = MakeMaterial("Ink/Blot", "Assets/Generated/InkBlot.mat");
+            game.grainMaterial = MakeMaterial("Ink/Grain", "Assets/Generated/InkGrain.mat");
             if (!EditorSceneManager.SaveScene(scene, ScenePath)) throw new Exception("Could not save generated scene.");
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         }

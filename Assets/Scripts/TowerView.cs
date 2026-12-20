@@ -18,21 +18,21 @@ namespace InkEmber
     {
         public enum Mode { Tower, Trays }
 
-        public Material wash, glow, paper;     // set by InkGame from the scene
+        public Material wash, glow, paper, blot, grain;   // set by InkGame from the scene
         public Tuning tuning = new Tuning();
 
         const float Spot = 1f;                 // distance between neighbouring spots
         const float DiscRadius = 0.44f, DiscHeight = 0.3f, Layer = 0.62f;
-        static readonly Color Ink = new Color(0.13f, 0.12f, 0.1f);
+        // The palette of an ink painting: ink, vermilion (the colour of seal paste), pale washes on paper.
+        static readonly Color Ink = new Color(0.1f, 0.09f, 0.08f);
         static readonly Color PaperColour = new Color(0.96f, 0.93f, 0.86f);
-        static readonly Color YouColour = new Color(0.17f, 0.18f, 0.16f);
-        static readonly Color RivalColour = new Color(0.68f, 0.22f, 0.16f);
-        static readonly Color YouStone = new Color(0.47f, 0.48f, 0.46f);
-        static readonly Color RivalStone = new Color(0.66f, 0.5f, 0.45f);
-        static readonly Color SteamColour = new Color(0.91f, 0.9f, 0.86f);
-        static readonly Color Bamboo = new Color(0.78f, 0.66f, 0.43f);
+        static readonly Color YouColour = new Color(0.22f, 0.22f, 0.23f);
+        static readonly Color RivalColour = new Color(0.8f, 0.25f, 0.15f);
+        static readonly Color StoneColour = new Color(0.76f, 0.74f, 0.69f);   // stones: a pale grey wash, stamped with the owner's seal
+        static readonly Color SteamColour = new Color(0.95f, 0.94f, 0.9f);
+        static readonly Color Bamboo = new Color(0.8f, 0.69f, 0.47f);
         static readonly Color PaleBamboo = new Color(0.87f, 0.8f, 0.64f);   // rods and rims: behind the counters, not over them
-        static readonly Color Wood = new Color(0.45f, 0.33f, 0.22f);
+        static readonly Color Wood = new Color(0.7f, 0.58f, 0.4f);
         static readonly Color LockColour = new Color(0.64f, 0.24f, 0.19f);
         static readonly Color GongColour = new Color(0.86f, 0.64f, 0.2f);
 
@@ -48,7 +48,9 @@ namespace InkEmber
         Transform root, towerFrame, trayFrame;
         Transform background;
         Material paperInstance;
-        Mesh discMesh, stoneMesh, inlayMesh, rodMesh, ringMesh, columnMesh, slotMesh, quadMesh;
+        Mesh discMesh, stoneMesh, inlayMesh, sealMesh, rodMesh, ringMesh, columnMesh, slotMesh, quadMesh;
+        Transform grainCover;
+        Material grainInstance;
         Cell[] shown;                          // what the board shows now
         Piece[] pieces;                        // one per cell, made when first needed
         Transform[] slots;                     // empty places, in the flat and trays views
@@ -139,6 +141,7 @@ namespace InkEmber
             discMesh = Prism(28, DiscRadius, DiscHeight, 0f, true);
             stoneMesh = Prism(4, DiscRadius * 1.12f, DiscHeight, 45f, false);
             inlayMesh = Prism(20, DiscRadius * 0.42f, 0.03f, 0f, true);
+            sealMesh = Prism(4, DiscRadius * 0.5f, 0.03f, 45f, false);
             slotMesh = Prism(24, DiscRadius * 0.86f, 0.03f, 0f, true);
             ringMesh = Ring(DiscRadius * 0.95f, DiscRadius * 1.25f, 32);
             quadMesh = Quad();
@@ -193,6 +196,19 @@ namespace InkEmber
                 // The trays laid flat, for the side-by-side view.
                 for (int z = 0; z < h; z++)
                     Solid(trayFrame, "Tray", Box(new Vector3(w * Spot + 0.3f, 0.1f, d * Spot + 0.3f)), TrayCentre(z) - Vector3.up * 0.2f, Bamboo, 0.015f);
+            }
+            // An ink wash pooled under the board, as if painted round it.
+            if (blot != null)
+            {
+                var shadow = new GameObject("Shadow");
+                shadow.transform.SetParent(root, false);
+                shadow.transform.localPosition = new Vector3(0f, -0.23f, flat ? 0.1f : 0f);
+                shadow.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                shadow.transform.localScale = new Vector3(w * Spot + 2.6f, (flat ? 1.2f : d * Spot) + 2.6f, 1f);
+                shadow.AddComponent<MeshFilter>().sharedMesh = quadMesh;
+                var mr = shadow.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = new Material(blot) { mainTexture = BlotTexture() };
+                mr.sharedMaterial.color = new Color(Ink.r, Ink.g, Ink.b, 0.3f);
             }
             for (int i = 0; i < n; i++)
             {
@@ -286,13 +302,14 @@ namespace InkEmber
             p.key = key;
             bool stone = c.State == CellState.Stone || c.State == CellState.Wall;
             p.mf.sharedMesh = stone ? stoneMesh : discMesh;
-            Color colour = c.State == CellState.Steaming ? SteamColour
-                : c.State == CellState.Wall ? Wood
-                : c.Owner == Side.You ? (stone ? YouStone : YouColour) : (stone ? RivalStone : RivalColour);
+            Color owner = c.Owner == Side.You ? YouColour : RivalColour;
+            Color colour = c.State == CellState.Steaming ? SteamColour : c.State == CellState.Wall ? Wood : stone ? StoneColour : owner;
             Paint(p.mr, colour, 0.032f);
-            bool chip = c.Chip != Chip.Plain && c.State != CellState.Wall;
-            p.inlay.gameObject.SetActive(chip);
-            if (chip) Paint(p.inlayRenderer, ChipColour(c.Chip), 0.01f);
+            // A stone carries its owner's seal; a live chip shows the chip.
+            bool seal = c.State == CellState.Stone, chip = !stone && c.Chip != Chip.Plain;
+            p.inlay.gameObject.SetActive(seal || chip);
+            p.inlay.GetComponent<MeshFilter>().sharedMesh = seal ? sealMesh : inlayMesh;
+            if (seal || chip) Paint(p.inlayRenderer, seal ? owner : ChipColour(c.Chip), 0.012f);
         }
 
         static Color ChipColour(Chip chip)
@@ -542,6 +559,86 @@ namespace InkEmber
                 cam.transform.position = centre + turn * new Vector3(0f, 0f, -far);
             }
             FitBackground();
+            FitGrain();
+        }
+
+        // Paper fibres over everything, multiplied in, right in front of the camera.
+        void FitGrain()
+        {
+            if (grain == null) return;
+            if (grainCover == null)
+            {
+                grainInstance = new Material(grain) { mainTexture = GrainTexture() };
+                grainInstance.SetFloat("_Scale", 1f / 256f);
+                var go = new GameObject("Grain");
+                go.AddComponent<MeshFilter>().sharedMesh = quadMesh;
+                go.AddComponent<MeshRenderer>().sharedMaterial = grainInstance;
+                grainCover = go.transform;
+            }
+            grainCover.SetParent(cam.transform, false);
+            float d = cam.nearClipPlane + 0.05f;
+            float h = cam.orthographic ? cam.orthographicSize * 2f : 2f * d * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            grainCover.localPosition = new Vector3(0f, 0f, d);
+            grainCover.localRotation = Quaternion.identity;
+            grainCover.localScale = new Vector3(h * cam.aspect * 1.05f, h * 1.05f, 1f);
+        }
+
+        // Paper: soft clouds of fibre, with longer fibres running across. Values near white, so
+        // multiplying by it only tones the picture.
+        static Texture2D GrainTexture()
+        {
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGB24, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
+            var px = new Color[size * size];
+            var rng = new System.Random(7);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    // Tileable clouds: noise sampled on a torus.
+                    float u = x / (float)size * 2f * Mathf.PI, v = y / (float)size * 2f * Mathf.PI;
+                    float cloud = Mathf.PerlinNoise(3f + Mathf.Cos(u) * 1.5f + Mathf.Sin(v) * 0.4f, 3f + Mathf.Sin(u) * 1.5f + Mathf.Cos(v) * 1.5f);
+                    float g = 0.955f + 0.04f * cloud + (float)rng.NextDouble() * 0.02f;
+                    px[y * size + x] = new Color(g, g * 0.995f, g * 0.985f);
+                }
+            // Fibres: short dark strokes in every direction.
+            for (int f = 0; f < 420; f++)
+            {
+                float x = (float)rng.NextDouble() * size, y = (float)rng.NextDouble() * size;
+                float a = (float)rng.NextDouble() * Mathf.PI, len = 4f + (float)rng.NextDouble() * 14f, dark = 0.04f + (float)rng.NextDouble() * 0.05f;
+                for (float t = 0; t < len; t += 0.5f)
+                {
+                    int ix = ((int)(x + Mathf.Cos(a) * t) % size + size) % size, iy = ((int)(y + Mathf.Sin(a) * t) % size + size) % size;
+                    Color c = px[iy * size + ix];
+                    px[iy * size + ix] = new Color(c.r - dark, c.g - dark, c.b - dark * 1.1f);
+                }
+            }
+            tex.SetPixels(px); tex.Apply(false, true);
+            return tex;
+        }
+
+        // Like the shader smoothstep: 0 below a, 1 above b, smooth between. (Mathf.SmoothStep is not this.)
+        static float Smooth(float a, float b, float x) { float t = Mathf.Clamp01((x - a) / (b - a)); return t * t * (3f - 2f * t); }
+
+        // A round wash with a ragged, bleeding edge, in the alpha channel.
+        static Texture2D BlotTexture()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - size / 2f) / (size / 2f), dy = (y - size / 2f) / (size / 2f);
+                    float r = Mathf.Sqrt(dx * dx + dy * dy), angle = Mathf.Atan2(dy, dx);
+                    float edge = 0.78f + 0.1f * Mathf.PerlinNoise(Mathf.Cos(angle) * 2f + 5f, Mathf.Sin(angle) * 2f + 5f) + 0.05f * Mathf.Sin(angle * 7f);
+                    float a = 1f - Smooth(edge - 0.32f, edge, r);
+                    a *= 0.75f + 0.25f * Mathf.PerlinNoise(x * 0.06f, y * 0.06f);
+                    // A darker tide line where the wash dried at its edge.
+                    a += 0.35f * Mathf.Exp(-Mathf.Pow((r - edge + 0.04f) / 0.03f, 2f));
+                    px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(a));
+                }
+            tex.SetPixels(px); tex.Apply(false, true);
+            return tex;
         }
 
         void FitBackground()
@@ -592,8 +689,13 @@ namespace InkEmber
         void OnGUI()
         {
             if (cam == null || root == null || Event.current.type != EventType.Repaint) return;
-            if (labelStyle == null) labelStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            labelStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height * 0.03f), 11, 30);
+            if (labelStyle == null)
+            {
+                labelStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
+                Font brush = Resources.Load<Font>("Kalam-Regular");
+                if (brush != null) labelStyle.font = brush; else labelStyle.fontStyle = FontStyle.Bold;
+            }
+            labelStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height * 0.036f), 12, 34);
             float ex = width * Spot / 2f, ez = depth * Spot / 2f;
             if (flat)
             {

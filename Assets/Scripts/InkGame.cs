@@ -13,7 +13,7 @@ namespace InkEmber
     public sealed class InkGame : MonoBehaviour
     {
         // Set in the generated scene (Assets/Editor/BuildWeb.cs), so the build includes the Ink shaders.
-        public Material washMaterial, glowMaterial, paperMaterial;
+        public Material washMaterial, glowMaterial, paperMaterial, blotMaterial, grainMaterial;
 
         private MatchState match;
         private TowerView view;
@@ -61,6 +61,7 @@ namespace InkEmber
             {
                 view = gameObject.AddComponent<TowerView>();
                 view.wash = washMaterial; view.glow = glowMaterial; view.paper = paperMaterial;
+                view.blot = blotMaterial; view.grain = grainMaterial;
             }
             if (match == null) { NewMatch(RivalStyle.Regular, board); view.Show(match, true); }
         }
