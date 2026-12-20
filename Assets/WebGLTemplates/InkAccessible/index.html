@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ink &amp; Ember — Unity vertical slice</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,sans-serif;color:#292821;background:#f6f1e5}*{box-sizing:border-box}body{margin:0}.shell{max-width:1120px;margin:auto;padding:16px}.top{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap}h1{font-family:Georgia,serif;font-weight:400;margin:.2em 0}.note{color:#5a554b}.game{width:100%;background:#ede7d9;border:1px solid #8b8372}canvas{display:block;width:100%;height:auto;aspect-ratio:1024/720}.status{padding:.75rem;border-left:4px solid #a33c31;background:#fffdf7;min-height:3rem}.controls{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0}button{font:inherit;min-height:48px;padding:.65rem 1rem;border:1px solid #555044;border-radius:3px;background:#fffdf7;color:#24231e;cursor:pointer}button:hover{background:#e9e1cf}button:disabled{opacity:.48;cursor:not-allowed}button:focus-visible,.scan{outline:4px solid #125887!important;outline-offset:2px}.columns button{min-width:56px}.mode{display:flex;flex-wrap:wrap;gap:.5rem}.mode button[aria-pressed="true"]{border:3px solid #9c382c;font-weight:700}dialog{max-width:min(42rem,95vw);max-height:85vh;overflow:auto;background:#fffdf7;color:#24231e;border:2px solid #555044}dialog::backdrop{background:#0009}#review-text{white-space:pre-line}.high-contrast{background:#000;color:#fff}.high-contrast button,.high-contrast .status,.high-contrast dialog{background:#000;color:#fff;border:2px solid #fff}.high-contrast .scan,.high-contrast button:focus-visible{outline-color:#ffeb00!important}@media(max-width:500px){.shell{padding:10px}.columns{display:grid;grid-template-columns:repeat(4,1fr)}.columns button{min-width:0}.top h1{font-size:1.6rem}}
+</style>
+</head>
+<body><main class="shell">
+<div class="top"><div><h1>Ink &amp; Ember</h1><div class="note">Unity vertical slice · first to two lines</div></div><button type="button" data-scan id="help">How to play</button></div>
+<div class="game"><canvas id="unity-canvas" width="1024" height="720" role="img" aria-label="Illustrated game board. Use Review board for the complete text description."></canvas></div>
+<p id="load" role="status">Loading the Unity game…</p>
+<div id="status" class="status" role="status" aria-live="polite">Waiting for the game to load.</div>
+<section aria-label="Choose a column"><h2>Choose a column</h2><div id="columns" class="controls columns"></div></section>
+<div class="controls"><button data-scan id="review" disabled>Review board</button><button data-scan id="repeat" disabled>Repeat message</button><button data-scan id="restart" disabled>New game</button><button data-scan id="leave">Return to hub</button></div>
+<section aria-labelledby="access-title"><h2 id="access-title">Access settings</h2><p id="scan-status">Automatic scanning: press Enter to select; Space pauses or resumes scanning.</p><div class="mode"><button data-scan id="auto" aria-pressed="true">One switch: automatic</button><button data-scan id="manual" aria-pressed="false">Two switches: manual</button><button data-scan id="keyboard" aria-pressed="false">Keyboard navigation</button><button data-scan id="speed">Scan speed: 2 seconds</button><button data-scan id="speech">Speech: off</button><button data-scan id="contrast">High contrast: off</button></div></section>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title"><h2 id="dialog-title"></h2><div id="dialog-body"></div><div id="dialog-actions" class="controls"></div></dialog>
+<script src="ink-access.js"></script>
+<script>
+window.addEventListener('DOMContentLoaded', function () {
+  var config = {
+    dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+    frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+    codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: 'Ink & Ember', productName: 'Ink & Ember', productVersion: '0.1'
+  };
+  var loader = document.createElement('script');
+  loader.src = 'Build/{{{ LOADER_FILENAME }}}';
+  loader.onload = function () {
+    createUnityInstance(document.querySelector('#unity-canvas'), config, function (progress) {
+      document.querySelector('#load').textContent = 'Loading game: ' + Math.round(progress * 100) + '%';
+    }).then(function (instance) {
+      window.inkUnityReady(instance);
+    }).catch(function (error) {
+      document.querySelector('#load').textContent = 'The Unity game could not be loaded. ' + String(error);
+    });
+  };
+  loader.onerror = function () { document.querySelector('#load').textContent = 'The game loader could not be loaded.'; };
+  document.body.appendChild(loader);
+});
+</script></body></html>

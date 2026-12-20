@@ -1,0 +1,68 @@
+# Builds the Unity Web slice on GitHub, so nobody needs Unity installed. Run it by hand from the
+# Actions tab. Modelled on scp's working Unity build.
+#
+# One-time setup (repository Settings > Secrets and variables > Actions):
+#   UNITY_LICENSE   the whole contents of a Unity Personal licence file (Unity_lic.ulf)
+#   UNITY_EMAIL     the Unity account's email address
+#   UNITY_PASSWORD  the Unity account's password
+name: Unity Web vertical slice
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-build
+  cancel-in-progress: true
+
+jobs:
+  web-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Make room for the Unity image
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          swap-storage: false
+
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Reuse Unity's import cache
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-WebGL-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-WebGL-
+
+      - name: Build Unity Web
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: WebGL
+          unityVersion: 6000.0.62f1
+          buildMethod: InkEmber.Editor.BuildWeb.Build
+          versioning: None
+          # The build script saves its generated scene into Assets, which git sees as a change.
+          allowDirtyBuild: true
+
+      - name: Fix build file ownership
+        run: sudo chown -R "$(id -u):$(id -g)" build && ls -la build/WebGL
+
+      - name: Upload Web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ink-ember-unity-web
+          path: build/WebGL/
+          if-no-files-found: error

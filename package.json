@@ -1,0 +1,6 @@
+{
+  "name": "ink-ember-unity-template-tests",
+  "private": true,
+  "scripts": { "test": "node tests/wrapper.test.cjs" },
+  "devDependencies": { "jsdom": "^26.1.0" }
+}
