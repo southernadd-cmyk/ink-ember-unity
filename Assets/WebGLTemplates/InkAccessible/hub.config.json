@@ -9,7 +9,7 @@
   "standalone": true,
   "profileSaves": 1,
   "hubs": {
-    "switch": true,
+    "switch": false,
     "benny": false
   }
 }
