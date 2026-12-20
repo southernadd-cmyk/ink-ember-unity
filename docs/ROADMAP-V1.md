@@ -44,10 +44,23 @@ Each line is a test v1 must pass, not an aspiration.
 
 ## Three things that block AAA, and must be settled first
 
-1. **A local Unity editor.**
-   - Every visual change currently takes a 9-minute CI build. That's fine for rules, but impossible for animation and feel work, which needs hundreds of small tweaks a day.
-   - This PC has 6.4 GB free; Unity 6 with the Web module needs about 15 GB.
-   - Fix: free or add disk space, or use another machine.
+1. **Fast iteration with GitHub builds only.** There is no local Unity editor: every build runs on GitHub,
+   about 9 minutes each. That's fine for rules, but too slow for the hundreds of small animation and feel
+   tweaks AAA finish needs. So v0.2 makes most tweaks **not need a Unity build at all**:
+   - **Tuning is data, not code.** Animation timings, easing, colours, sizes, layout and audio levels live in
+     `tuning.json`, which Unity reads at start-up from the page. Changing it needs only the page files.
+   - **Art and audio are loaded at run time** from `StreamingAssets/` (PNG and Ogg files), not baked into the
+     build. Swapping in a new brush stroke or sound needs only those files.
+   - **A fast deploy path in CI.** If a push touches only the page, `tuning.json` or `StreamingAssets/`, the
+     workflow skips Unity, patches the last good build and deploys in about a minute. A push that changes C#
+     gets the full build.
+   - **A live tuning panel** (`?tune=1`, never shown to players). Sliders send values straight to the running
+     game with `SendMessage`, so a timing can be felt and adjusted in the browser, then saved as the new
+     `tuning.json` and committed. This covers the feel work a local editor would normally do.
+   - **Previews before merging.** Work happens on a branch; the workflow publishes each branch's build as a
+     downloadable artifact, playable locally with the patched page files, so main stays playable.
+   - Logic stays in the plain C# engine, tested with dotnet in seconds on this PC, so the slow build is only
+     ever needed for rendering code.
 2. **People and budget for art and audio.**
    - Final ink art, music and sound can't be faked to an AAA standard. Generated or placeholder art would undercut the very thing the game sells.
    - Needed: an ink artist (or a style the user paints), a composer and sound designer, a cultural consultant, and paid switch and screen-reader playtesters.
@@ -62,7 +75,7 @@ Each line is a test v1 must pass, not an aspiration.
 Each one ends with a playable build at the Pages address and a check against the bar above.
 
 **v0.2: Foundations (technical).**
-- Local editor.
+- The fast loop: `tuning.json`, art and audio loaded at run time, the one-minute deploy path, the tuning panel.
 - Replace IMGUI with URP 2D sprites, plus a board scene that scales to any window.
 - The engine emits events (dropped, landed, line, stoned, steamed, locked) and animations play them.
 - Compression on, and a performance budget measured in CI.
@@ -101,6 +114,5 @@ Each one ends with a playable build at the Pages address and a check against the
 
 ## Decisions needed from the user
 - **Budget and people:** artist, composer and sound designer, consultant, testers. The bar depends on it.
-- **Machine:** disk space for a local Unity editor.
 - **Tone:** still open from the improvement plan. Needed by v0.3.
 - **Platforms:** browser and hub only, or also a store release (Steam or itch) at v1? This affects scope and the performance targets.
