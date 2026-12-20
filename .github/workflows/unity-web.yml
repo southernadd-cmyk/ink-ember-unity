@@ -1,5 +1,6 @@
-# Builds the Unity Web slice on GitHub, so nobody needs Unity installed. Run it by hand from the
-# Actions tab. Modelled on scp's working Unity build.
+# Builds the Unity Web slice on GitHub, so nobody needs Unity installed, and publishes it to GitHub
+# Pages at https://southernadd-cmyk.github.io/ink-ember-unity/, where the switch hub finds it.
+# Runs on every push to main, or by hand from the Actions tab. Modelled on scp's working Unity build.
 #
 # One-time setup (repository Settings > Secrets and variables > Actions):
 #   UNITY_LICENSE   the whole contents of a Unity Personal licence file (Unity_lic.ulf)
@@ -8,10 +9,14 @@
 name: Unity Web vertical slice
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: unity-build
@@ -66,3 +71,19 @@ jobs:
           name: ink-ember-unity-web
           path: build/WebGL/
           if-no-files-found: error
+
+      - name: Package for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/WebGL/
+
+  deploy:
+    needs: web-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
