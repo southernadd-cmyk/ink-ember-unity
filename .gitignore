@@ -13,3 +13,5 @@
 *.user
 .DS_Store
 node_modules/
+RulesTests/bin/
+RulesTests/obj/

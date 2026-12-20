@@ -1,56 +1,58 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using InkEmber.Rules;
 using UnityEngine;
 
 namespace InkEmber
 {
-    // Prototype: first to two lines. Solidified counters remain on the board but
-    // no longer count towards future lines. Browser controls live in the template.
+    // The Unity side of a match: draws the board and runs the rival. The rules are in
+    // Rules/InkRules.cs and the rival's play in Rules/InkAI.cs; the web page drives the player's
+    // moves with SendMessage and reads every change through inkGameState.
     public sealed class InkGame : MonoBehaviour
     {
         public const int Columns = 7;
         public const int Rows = 8;
-        private const int Player = 1, Rival = 2, Target = 2;
-        private readonly int[,] board = new int[Rows, Columns];
-        private readonly bool[,] stone = new bool[Rows, Columns];
-        private int playerScore, rivalScore;
-        private bool playerTurn = true, ended, paused;
+        private MatchState match;
+        private RivalStyle rival = RivalStyle.Regular;
+        private System.Random rng = new System.Random();
+        private bool paused, rivalThinking;
         private int highlightColumn = -1;
         private Color highlightColour = new Color(0.64f, 0.24f, 0.19f);
         private bool justScored;
         private Texture2D solid;
         private string message = "Your turn. Choose a column.";
-        private Texture2D paper, portrait, emptyInk, playerInk, rivalInk, stonePlayer, stoneRival;
+        private Texture2D paper, portrait, emptyInk, playerInk, rivalInk, stonePlayer, stoneRival, steamInk;
         private Font inkFont;
         private GUIStyle title, label, small, counter;
-        private static readonly int[] Order = { 3, 2, 4, 1, 5, 0, 6 };
+
+        // The player's kit for the first slice (docs/IMPROVEMENT-PLAN.md §6 step 3).
+        private static Dictionary<Chip, int> PlayerKit()
+        {
+            return new Dictionary<Chip, int> { { Chip.Chilli, 1 }, { Chip.Gong, 1 }, { Chip.Steamer, 1 }, { Chip.Ember, 1 } };
+        }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void InkStateChanged(string json);
 #endif
         [Serializable] private sealed class PublicState
         {
-            public int columns, rows, playerScore, rivalScore;
+            public int columns, rows, target, playerScore, rivalScore;
             public bool playerTurn, ended;
-            public string message;
-            public string[] cells;
-            public bool[] legal;
-            public int[] owners;
+            public int winner;                 // 0 draw, 1 you, 2 rival (when ended)
+            public string message, rival, rivalName;
+            public int[] owners, states, chips; // per cell, index = row * columns + col
             public bool[] stones;
+            public bool[] legal;               // plain drops open to you, per column
+            public string[] moves;             // every legal move for you: "drop|chip|col|target", "seal|col", "choose|i"
+            public string[] choices;           // when you must choose a line: each option in words
+            public int lockedColumn = -1, forcedColumn = -1, seals;
+            public string[] kitIds;            // your chips and charges left
+            public int[] kitCharges;
+            public string save = "";           // the position, for the page to keep (only at the start of your turn)
             public int lastColumn = -1, lastRow = -1, lastOwner;
         }
-
-        // A saved match from the web page, restored with LoadState. Same shape as the owners, stones,
-        // scores and turn in PublicState.
-        [Serializable] private sealed class SavedMatch
-        {
-            public int[] owners;
-            public bool[] stones;
-            public int playerScore, rivalScore;
-            public bool playerTurn;
-        }
-        private int lastColumn = -1, lastRow = -1, lastOwner;
 
         private void Start()
         {
@@ -66,40 +68,88 @@ namespace InkEmber
             rivalInk = MakeInk(new Color32(159, 58, 46, 255), true, false);
             stonePlayer = MakeInk(new Color32(40, 43, 37, 255), true, true);
             stoneRival = MakeInk(new Color32(159, 58, 46, 255), true, true);
+            steamInk = MakeInk(new Color32(150, 146, 134, 255), false, false);
             solid = new Texture2D(1, 1); solid.SetPixel(0, 0, Color.white); solid.Apply();
+            NewMatch(RivalStyle.Regular);
             Publish();
         }
 
-        // Values accepted from the web wrapper are zero-based column indices.
+        private void NewMatch(RivalStyle style)
+        {
+            rival = style;
+            match = MatchState.New(PlayerKit(), style.Kit, Side.You, Columns, Rows, 2, 1);
+            match.Seals[2] = style.Seals;
+        }
+
+        // Values accepted from the web wrapper are zero-based column indices: a plain counter.
         public void PlayColumn(string value)
         {
             int col;
-            if (!int.TryParse(value, out col) || !playerTurn || ended || col < 0 || col >= Columns) return;
-            int row = Landing(col);
-            if (row < 0) return;
-            board[row, col] = Player;
-            lastColumn = col; lastRow = row; lastOwner = Player;
-            message = "You placed a counter in column " + (col + 1) + ", row " + (row + 1) + ".";
-            justScored = ResolveLine(row, col, Player);
-            if (CheckEnd()) { Publish(); return; }
-            playerTurn = false;
+            if (!int.TryParse(value, out col)) return;
+            Play(Move.Drop(Chip.Plain, col));
+        }
+
+        // Any move, in the form the page gets in PublicState.moves.
+        public void PlayMove(string value)
+        {
+            Move m = ParseMove(value);
+            if (m != null) Play(m);
+        }
+
+        private static Move ParseMove(string value)
+        {
+            string[] p = (value ?? "").Split('|');
+            int a, b;
+            switch (p[0])
+            {
+                case "drop":
+                    Chip chip;
+                    if (p.Length < 3 || !Chips.TryParse(p[1], out chip) || !int.TryParse(p[2], out a)) return null;
+                    b = p.Length > 3 && int.TryParse(p[3], out b) ? b : -1;
+                    return Move.Drop(chip, a, b);
+                case "seal": return p.Length > 1 && int.TryParse(p[1], out a) ? Move.Seal(a) : null;
+                case "choose": return p.Length > 1 && int.TryParse(p[1], out a) ? Move.Choose(a) : null;
+            }
+            return null;
+        }
+
+        private static string MoveText(Move m)
+        {
+            switch (m.Kind)
+            {
+                case MoveKind.Seal: return "seal|" + m.Column;
+                case MoveKind.ChooseLine: return "choose|" + m.Target;
+                default: return "drop|" + Chips.Get(m.Chip).Id + "|" + m.Column + "|" + m.Target;
+            }
+        }
+
+        private void Play(Move m)
+        {
+            if (match.Ended || match.Turn != Side.You || rivalThinking) return;
+            int before = match.Score[1];
+            if (!match.Apply(m)) return;
+            justScored = match.Score[1] > before;
+            message = match.EventWords();
+            AfterMove();
+        }
+
+        private void AfterMove()
+        {
+            if (!match.Ended && match.Turn == Side.You && match.Pending == null) message += " Your turn.";
             Publish();
-            StartCoroutine(RivalMove());
+            if (!match.Ended && match.Turn == Side.Rival) StartCoroutine(RivalMove());
         }
 
         public void RequestState(string ignored) { Publish(); }
 
-        public void ResetGame(string ignored)
+        // "" or a rival id ("regular", "rider", "chef").
+        public void ResetGame(string rivalId)
         {
             StopAllCoroutines();
-            Array.Clear(board, 0, board.Length);
-            Array.Clear(stone, 0, stone.Length);
-            playerScore = rivalScore = 0;
-            playerTurn = true;
-            ended = false;
+            rivalThinking = false;
+            NewMatch(string.IsNullOrEmpty(rivalId) ? rival : RivalStyle.ById(rivalId));
             paused = false;
-            lastColumn = lastRow = -1; lastOwner = 0;
-            message = "New game. Your turn. Choose a column.";
+            message = "New game against " + rival.Name + ". Your turn. Choose a column.";
             Publish();
         }
 
@@ -116,147 +166,82 @@ namespace InkEmber
             if (parts.Length > 1 && ColorUtility.TryParseHtmlString(parts[1], out colour)) highlightColour = colour;
         }
 
-        // Restore a match saved by the page. Anything that isn't a legal position is ignored.
-        public void LoadState(string json)
+        // Restore a match the page saved: "rivalId~position". Anything that isn't a legal,
+        // unfinished position is ignored.
+        public void LoadState(string value)
         {
-            SavedMatch saved;
-            try { saved = JsonUtility.FromJson<SavedMatch>(json); } catch (Exception) { return; }
-            if (saved == null || saved.owners == null || saved.stones == null ||
-                saved.owners.Length != Rows * Columns || saved.stones.Length != Rows * Columns ||
-                saved.playerScore < 0 || saved.rivalScore < 0 || saved.playerScore >= Target || saved.rivalScore >= Target) return;
-            for (int c = 0; c < Columns; c++)
-            {
-                bool gap = false;
-                for (int r = 0; r < Rows; r++)
-                {
-                    int o = saved.owners[r * Columns + c];
-                    if (o < 0 || o > 2 || (o == 0 && saved.stones[r * Columns + c])) return;
-                    if (o == 0) gap = true; else if (gap) return; // counters always rest on something
-                }
-            }
+            string[] parts = (value ?? "").Split('~');
+            if (parts.Length != 2) return;
+            MatchState loaded = MatchState.Load(parts[1]);
+            if (loaded == null || loaded.Columns != Columns || loaded.Rows != Rows) return;
             StopAllCoroutines();
-            for (int r = 0; r < Rows; r++) for (int c = 0; c < Columns; c++)
-            {
-                board[r, c] = saved.owners[r * Columns + c];
-                stone[r, c] = saved.stones[r * Columns + c];
-            }
-            playerScore = saved.playerScore; rivalScore = saved.rivalScore;
-            playerTurn = saved.playerTurn; ended = false; paused = false;
-            lastColumn = lastRow = -1; lastOwner = 0;
-            message = playerTurn ? "Game restored. Your turn. Choose a column." : "Game restored. The rival is choosing a column.";
-            if (CheckEnd()) { Publish(); return; }
+            rivalThinking = false;
+            rival = RivalStyle.ById(parts[0]);
+            match = loaded;
+            paused = false;
+            message = match.Turn == Side.You ? "Game restored. Your turn. Choose a column." : "Game restored. " + rival.Name + " is thinking.";
             Publish();
-            if (!playerTurn) StartCoroutine(RivalMove());
+            if (match.Turn == Side.Rival) StartCoroutine(RivalMove());
         }
 
         private IEnumerator RivalMove()
         {
+            rivalThinking = true;
             // Long enough to see the rival's turn coming; longer after a line, so it can be read.
             yield return new WaitForSecondsRealtime(justScored ? 3.5f : 2f);
             justScored = false;
-            while (paused) yield return null;
-            if (ended || playerTurn) yield break;
-            int col = ChooseRivalColumn();
-            if (col < 0) { CheckEnd(); Publish(); yield break; }
-            int row = Landing(col);
-            board[row, col] = Rival;
-            lastColumn = col; lastRow = row; lastOwner = Rival;
-            message = "Opponent placed a counter in column " + (col + 1) + ", row " + (row + 1) + ".";
-            ResolveLine(row, col, Rival);
-            if (!CheckEnd()) { playerTurn = true; message += " Your turn."; }
-            Publish();
-        }
-
-        // Transparent basic AI: score immediately if possible, otherwise block
-        // an immediate player line, otherwise favour central legal columns.
-        private int ChooseRivalColumn()
-        {
-            foreach (int owner in new[] { Rival, Player })
-                foreach (int col in Order)
-                {
-                    int row = Landing(col);
-                    if (row < 0) continue;
-                    board[row, col] = owner;
-                    int[] line = FindLine(row, col, owner);
-                    board[row, col] = 0;
-                    if (line != null) return col;
-                }
-            foreach (int col in Order) if (Landing(col) >= 0) return col;
-            return -1;
-        }
-
-        private int Landing(int col)
-        {
-            for (int row = 0; row < Rows; row++) if (board[row, col] == 0) return row;
-            return -1;
-        }
-
-        // Return one four-cell line containing the new counter, as r,c pairs.
-        private int[] FindLine(int row, int col, int owner)
-        {
-            int[,] dirs = { { 0, 1 }, { 1, 0 }, { 1, 1 }, { 1, -1 } };
-            for (int d = 0; d < 4; d++)
+            while (!match.Ended && match.Turn == Side.Rival)
             {
-                int dr = dirs[d, 0], dc = dirs[d, 1];
-                for (int offset = -3; offset <= 0; offset++)
-                {
-                    int[] line = new int[8];
-                    bool matches = true;
-                    for (int k = 0; k < 4; k++)
-                    {
-                        int rr = row + (offset + k) * dr, cc = col + (offset + k) * dc;
-                        if (rr < 0 || rr >= Rows || cc < 0 || cc >= Columns || board[rr, cc] != owner || stone[rr, cc])
-                        { matches = false; break; }
-                        line[k * 2] = rr; line[k * 2 + 1] = cc;
-                    }
-                    if (matches) return line;
-                }
+                while (paused) yield return null;
+                Move m = InkAI.Choose(match, rival, rng);
+                if (m == null || !match.Apply(m)) break;
+                message = match.EventWords().Replace("The rival", rival.Name);
+                if (!match.Ended && match.Turn == Side.Rival) { Publish(); yield return new WaitForSecondsRealtime(1.5f); }
             }
-            return null;
-        }
-
-        private bool ResolveLine(int row, int col, int owner)
-        {
-            int[] line = FindLine(row, col, owner);
-            if (line == null) return false;
-            for (int k = 0; k < 4; k++) stone[line[k * 2], line[k * 2 + 1]] = true;
-            if (owner == Player) playerScore++; else rivalScore++;
-            message += owner == Player ? " Your four became stone. You scored a line." : " The rival's four became stone. Rival scored a line.";
-            return true;
-        }
-
-        private bool CheckEnd()
-        {
-            bool full = true;
-            for (int c = 0; c < Columns; c++) if (Landing(c) >= 0) { full = false; break; }
-            if (playerScore < Target && rivalScore < Target && !full) return false;
-            ended = true;
-            playerTurn = false;
-            if (playerScore > rivalScore) message += " You win the match.";
-            else if (rivalScore > playerScore) message += " Rival wins the match.";
-            else message += " The board is full: a draw.";
-            return true;
+            rivalThinking = false;
+            if (!match.Ended && match.Turn == Side.You)
+                message += match.Pending != null ? "" : match.ForcedColumn >= 0 ? " Your turn: you must play in column " + (match.ForcedColumn + 1) + "." : " Your turn.";
+            Publish();
         }
 
         private void Publish()
         {
+            int n = Rows * Columns;
+            bool yours = !match.Ended && match.Turn == Side.You && !rivalThinking;
             PublicState state = new PublicState
             {
-                columns = Columns, rows = Rows, playerScore = playerScore, rivalScore = rivalScore,
-                playerTurn = playerTurn, ended = ended, message = message,
-                cells = new string[Rows * Columns], legal = new bool[Columns],
-                owners = new int[Rows * Columns], stones = new bool[Rows * Columns],
-                lastColumn = lastColumn, lastRow = lastRow, lastOwner = lastOwner
+                columns = Columns, rows = Rows, target = match.Target, playerScore = match.Score[1], rivalScore = match.Score[2],
+                playerTurn = yours, ended = match.Ended, winner = (int)match.Winner, message = message,
+                rival = rival.Id, rivalName = rival.Name,
+                owners = new int[n], states = new int[n], chips = new int[n], stones = new bool[n], legal = new bool[Columns],
+                lockedColumn = yours ? match.LockedColumn : -1, forcedColumn = yours ? match.ForcedColumn : -1, seals = match.Seals[1],
+                lastColumn = match.LastColumn, lastRow = match.LastRow, lastOwner = (int)match.LastSide,
             };
-            for (int r = 0; r < Rows; r++) for (int c = 0; c < Columns; c++)
+            for (int i = 0; i < n; i++)
             {
-                state.owners[r * Columns + c] = board[r, c];
-                state.stones[r * Columns + c] = stone[r, c];
+                state.owners[i] = (int)match.Cells[i].Owner;
+                state.states[i] = (int)match.Cells[i].State;
+                state.chips[i] = (int)match.Cells[i].Chip;
+                state.stones[i] = match.Cells[i].State == CellState.Stone;
             }
-            for (int r = 0; r < Rows; r++) for (int c = 0; c < Columns; c++)
-                state.cells[r * Columns + c] = board[r, c] == 0 ? "empty" :
-                    (board[r, c] == Player ? "your " : "rival ") + (stone[r, c] ? "stone" : "counter");
-            for (int c = 0; c < Columns; c++) state.legal[c] = !ended && playerTurn && Landing(c) >= 0;
+            var moves = new List<string>();
+            var choices = new List<string>();
+            if (yours)
+            {
+                foreach (Move m in match.LegalMoves())
+                {
+                    moves.Add(MoveText(m));
+                    if (m.Kind == MoveKind.Drop && m.Chip == Chip.Plain) state.legal[m.Column] = true;
+                }
+                if (match.Pending != null) foreach (int[] option in match.Pending.Options) choices.Add(match.LineWords(option));
+                if (match.Pending == null) state.save = rival.Id + "~" + match.Save();
+            }
+            state.moves = moves.ToArray();
+            state.choices = choices.ToArray();
+            var ids = new List<string>(); var charges = new List<int>();
+            foreach (ChipInfo info in Chips.All)
+                if (info.Chip != Chip.Plain && match.Charges[1][(int)info.Chip] > 0) { ids.Add(info.Id); charges.Add(match.Charges[1][(int)info.Chip]); }
+            state.kitIds = ids.ToArray(); state.kitCharges = charges.ToArray();
 #if UNITY_WEBGL && !UNITY_EDITOR
             InkStateChanged(JsonUtility.ToJson(state));
 #endif
@@ -295,14 +280,23 @@ namespace InkEmber
             cell = Mathf.Max(20f, cell);
             float w = cell * Columns, h = cell * Rows, x = (Screen.width - w) / 2f, y = 80f;
             GUI.Label(new Rect(10, 8, Screen.width - 20, 40), "Ink & Ember", title);
-            GUI.Label(new Rect(x, 49, w, 26), "You  " + playerScore + "     ·     first to 2     ·     " + rivalScore + "  Rival", label);
+            GUI.Label(new Rect(x, 49, w, 26), "You  " + match.Score[1] + "     ·     first to " + match.Target + "     ·     " + match.Score[2] + "  " + rival.Name, label);
             if (portrait != null && x > 150) GUI.DrawTexture(new Rect(Mathf.Max(10, x - 155), 125, 130, 160), portrait, ScaleMode.ScaleToFit, true);
             for (int row = 0; row < Rows; row++) for (int col = 0; col < Columns; col++)
             {
                 Rect dest = new Rect(x + col * cell + 3, y + (Rows - 1 - row) * cell + 3, cell - 6, cell - 6);
-                Texture2D ink = board[row, col] == 0 ? emptyInk : board[row, col] == Player ? (stone[row, col] ? stonePlayer : playerInk) : (stone[row, col] ? stoneRival : rivalInk);
+                Cell c = match.At(col, row);
+                bool mine = c.Owner == Side.You, stone = c.State == CellState.Stone;
+                Texture2D ink = c.State == CellState.Empty ? emptyInk : c.State == CellState.Steaming ? steamInk : mine ? (stone ? stonePlayer : playerInk) : (stone ? stoneRival : rivalInk);
                 GUI.DrawTexture(dest, ink, ScaleMode.ScaleToFit, true);
-                if (board[row, col] != 0) GUI.Label(dest, board[row, col] == Player ? "●" : "◆", counter);
+                if (c.State == CellState.Steaming) GUI.Label(dest, "~", counter);
+                else if (c.State != CellState.Empty) GUI.Label(dest, (mine ? "●" : "◆") + ChipMark(c.Chip), counter);
+                bool locked = match.Turn == Side.You && !match.Ended && (col == match.LockedColumn || (match.ForcedColumn >= 0 && col != match.ForcedColumn));
+                if (locked && row == Rows - 1 && solid != null)
+                {
+                    Color before = GUI.color; GUI.color = new Color(0.64f, 0.24f, 0.19f, 0.18f);
+                    GUI.DrawTexture(new Rect(x + col * cell, y, cell, h), solid); GUI.color = before;
+                }
             }
             // The page's scan highlight: a thick frame round the column, in the hub's highlight colour.
             if (highlightColumn >= 0 && solid != null)
@@ -316,15 +310,26 @@ namespace InkEmber
                 DrawFrame(col, t);
                 GUI.color = before;
             }
-            if (lastRow >= 0 && solid != null)
+            if (match.LastRow >= 0 && solid != null)
             {
-                Rect dot = new Rect(x + lastColumn * cell + cell * 0.42f, y + (Rows - 1 - lastRow) * cell + cell * 0.04f, cell * 0.16f, cell * 0.08f);
+                Rect dot = new Rect(x + match.LastColumn * cell + cell * 0.42f, y + (Rows - 1 - match.LastRow) * cell + cell * 0.04f, cell * 0.16f, cell * 0.08f);
                 Color before = GUI.color; GUI.color = new Color(0.14f, 0.13f, 0.11f); GUI.DrawTexture(dot, solid); GUI.color = before;
             }
             GUI.Label(new Rect(x, y + h + 5, w, 50), message, small);
 #if UNITY_EDITOR || UNITY_STANDALONE
             GUI.Label(new Rect(10, Screen.height - 30, Screen.width - 20, 24), "Editor: press 1–7 to play; R restarts.", small);
 #endif
+        }
+
+        // A letter on chip counters, so they can be told apart without colour.
+        private static string ChipMark(Chip chip)
+        {
+            switch (chip)
+            {
+                case Chip.Chilli: return "c"; case Chip.Gong: return "g"; case Chip.Ember: return "e";
+                case Chip.Steamer: return "s"; case Chip.Spark: return "k"; case Chip.Sesame: return "m"; case Chip.Brush: return "b";
+                default: return "";
+            }
         }
 
         private void DrawFrame(Rect r, float t)
