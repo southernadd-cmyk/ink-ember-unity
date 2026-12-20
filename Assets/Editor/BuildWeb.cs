@@ -23,11 +23,28 @@ namespace InkEmber.Editor
             var camera = cameraObject.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.96f, 0.94f, 0.89f);
-            camera.orthographic = true;
+            camera.orthographic = false;   // TowerView sets the camera up for each view
             var controller = new GameObject("GameController");
-            controller.AddComponent<InkEmber.InkGame>();
+            var game = controller.AddComponent<InkEmber.InkGame>();
+            // Materials for the Ink shaders, referenced from the scene so the build includes the shaders.
+            Directory.CreateDirectory("Assets/Generated");
+            AssetDatabase.Refresh();
+            game.washMaterial = MakeMaterial("Ink/Wash", "Assets/Generated/InkWash.mat");
+            game.glowMaterial = MakeMaterial("Ink/Glow", "Assets/Generated/InkGlow.mat");
+            game.paperMaterial = MakeMaterial("Ink/Paper", "Assets/Generated/InkPaper.mat");
             if (!EditorSceneManager.SaveScene(scene, ScenePath)) throw new Exception("Could not save generated scene.");
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        }
+
+        private static Material MakeMaterial(string shaderName, string path)
+        {
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null) throw new Exception("Shader not found: " + shaderName);
+            AssetDatabase.DeleteAsset(path);
+            var material = new Material(shader);
+            AssetDatabase.CreateAsset(material, path);
+            AssetDatabase.SaveAssets();
+            return AssetDatabase.LoadAssetAtPath<Material>(path);
         }
 
         [MenuItem("Ink & Ember/Generate scene and build Web slice")]

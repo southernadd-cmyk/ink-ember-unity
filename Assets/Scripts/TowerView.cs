@@ -1,0 +1,768 @@
+using System.Collections;
+using System.Collections.Generic;
+using InkEmber.Rules;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace InkEmber
+{
+    // Draws the match in 3D: a tower of steamer trays on rods (spots), or the flat board standing up.
+    // Two views of a tower: the tower itself, turned in quarter steps, and the trays laid out side by side
+    // from above. Everything is built in code (the build is made on GitHub, without an editor), and
+    // shaded by the Ink shaders in Assets/Shaders.
+    //
+    // InkGame calls Show after every move; each call queues that move's Changes, played as animations
+    // in order, then the board is set exactly to the position it was shown with. Busy is true until the
+    // queue has finished, so the rival can wait for the board to settle.
+    public sealed class TowerView : MonoBehaviour
+    {
+        public enum Mode { Tower, Trays }
+
+        public Material wash, glow, paper;     // set by InkGame from the scene
+        public Tuning tuning = new Tuning();
+
+        const float Spot = 1f;                 // distance between neighbouring spots
+        const float DiscRadius = 0.4f, DiscHeight = 0.26f, Layer = 0.6f;
+        static readonly Color Ink = new Color(0.13f, 0.12f, 0.1f);
+        static readonly Color PaperColour = new Color(0.96f, 0.93f, 0.86f);
+        static readonly Color YouColour = new Color(0.17f, 0.18f, 0.16f);
+        static readonly Color RivalColour = new Color(0.68f, 0.22f, 0.16f);
+        static readonly Color YouStone = new Color(0.47f, 0.48f, 0.46f);
+        static readonly Color RivalStone = new Color(0.66f, 0.5f, 0.45f);
+        static readonly Color SteamColour = new Color(0.91f, 0.9f, 0.86f);
+        static readonly Color Bamboo = new Color(0.78f, 0.66f, 0.43f);
+        static readonly Color Wood = new Color(0.45f, 0.33f, 0.22f);
+        static readonly Color LockColour = new Color(0.64f, 0.24f, 0.19f);
+        static readonly Color GongColour = new Color(0.86f, 0.64f, 0.2f);
+
+        int width, depth, height;
+        bool flat;
+        Mode mode = Mode.Tower;
+        int quarter;
+        float yaw, yawGoal;
+        Color highlightColour = new Color(1f, 0.82f, 0.25f);
+        readonly List<int> highlight = new List<int>();
+
+        Camera cam;
+        Transform root, towerFrame, trayFrame;
+        Transform background;
+        Material paperInstance;
+        Mesh discMesh, stoneMesh, inlayMesh, rodMesh, ringMesh, columnMesh, slotMesh, quadMesh;
+        Cell[] shown;                          // what the board shows now
+        Piece[] pieces;                        // one per cell, made when first needed
+        Transform[] slots;                     // empty places, in the flat and trays views
+        Transform[] ghosts, rings, columns, lids;   // one each per spot
+        Transform lastMark;
+        int lastCell = -1, lockedSpot = -1, forcedSpot = -1;
+        static MaterialPropertyBlock block;
+
+        sealed class Piece
+        {
+            public Transform t;
+            public MeshFilter mf;
+            public MeshRenderer mr;
+            public Transform inlay;
+            public MeshRenderer inlayRenderer;
+            public int key = -1;
+            public Vector3 lift;               // offset during animations
+            public float scale = 1f;
+        }
+
+        sealed class Entry
+        {
+            public Cell[] cells;
+            public List<Change> changes;
+            public int last, locked, forced;
+            public bool reset;
+        }
+        readonly Queue<Entry> queue = new Queue<Entry>();
+        bool running;
+
+        public bool Busy { get { return running || queue.Count > 0; } }
+        public string ModeName { get { return flat ? "flat" : mode == Mode.Trays ? "trays" : "tower"; } }
+
+        // ── From the game ─────────────────────────────────────────
+        // The position after a move, with that move's changes to animate. reset: a new or restored game,
+        // shown at once.
+        public void Show(MatchState s, bool reset)
+        {
+            var e = new Entry
+            {
+                cells = (Cell[])s.Cells.Clone(),
+                changes = reset ? new List<Change>() : new List<Change>(s.Changes),
+                last = s.LastRow >= 0 ? s.Index(s.LastColumn, s.LastRow) : -1,
+                locked = s.Ended ? -1 : s.LockedColumn,
+                forced = s.Ended ? -1 : s.ForcedColumn,
+                reset = reset,
+            };
+            if (reset || s.Width != width || s.Depth != depth || s.Rows != height)
+            {
+                StopAllCoroutines();
+                queue.Clear(); running = false;
+                Build(s.Width, s.Depth, s.Rows);
+                Settle(e);
+                return;
+            }
+            queue.Enqueue(e);
+            if (!running) StartCoroutine(Run());
+        }
+
+        // Spots to mark for the page's scanner (empty for none), in the hub's highlight colour.
+        public void Highlight(List<int> spots, Color colour)
+        {
+            highlight.Clear();
+            foreach (int s in spots) if (s >= 0 && s < width * depth) highlight.Add(s);
+            highlightColour = colour;
+            Mark();
+        }
+
+        public void Turn(int steps)
+        {
+            if (flat) return;
+            quarter = ((quarter + steps) % 4 + 4) % 4;
+            yawGoal += 90f * steps;
+            if (tuning.reducedMotion) yaw = yawGoal;
+        }
+
+        public void SetMode(Mode m)
+        {
+            if (flat) return;
+            mode = m;
+            Layout();
+        }
+
+        // ── Building the board ───────────────────────────────────
+        void Awake()
+        {
+            if (block == null) block = new MaterialPropertyBlock();
+            discMesh = Prism(28, DiscRadius, DiscHeight, 0f, true);
+            stoneMesh = Prism(4, DiscRadius * 1.12f, DiscHeight, 45f, false);
+            inlayMesh = Prism(20, DiscRadius * 0.42f, 0.03f, 0f, true);
+            slotMesh = Prism(24, DiscRadius * 0.86f, 0.03f, 0f, true);
+            ringMesh = Ring(DiscRadius * 0.95f, DiscRadius * 1.25f, 32);
+            quadMesh = Quad();
+        }
+
+        void Start() { StartCoroutine(LoadPaper()); }
+
+        void Build(int w, int d, int h)
+        {
+            if (wash == null) wash = new Material(Shader.Find("Ink/Wash"));
+            if (glow == null) glow = new Material(Shader.Find("Ink/Glow"));
+            width = w; depth = d; height = h; flat = d == 1;
+            if (flat) mode = Mode.Tower;
+            if (root != null) Destroy(root.gameObject);
+            root = new GameObject("Board").transform;
+            root.SetParent(transform, false);
+            towerFrame = new GameObject("Frame").transform; towerFrame.SetParent(root, false);
+            trayFrame = new GameObject("Trays").transform; trayFrame.SetParent(root, false);
+            int spots = w * d, n = spots * h;
+            pieces = new Piece[n];
+            shown = new Cell[n];
+            slots = new Transform[n];
+            ghosts = new Transform[spots]; rings = new Transform[spots]; columns = new Transform[spots]; lids = new Transform[spots];
+            rodMesh = Prism(12, 0.05f, h * Layer + 0.3f, 0f, true);
+            columnMesh = flat ? Box(new Vector3(Spot * 0.96f, h * Spot + 0.1f, 0.5f)) : Prism(20, DiscRadius * 1.18f, h * Layer + 0.2f, 0f, true);
+
+            float ex = w * Spot / 2f, ez = d * Spot / 2f;
+            if (flat)
+            {
+                Solid(towerFrame, "Back", Box(new Vector3(w * Spot + 0.4f, h * Spot + 0.4f, 0.14f)), new Vector3(0, h * Spot / 2f, 0.3f), Bamboo, 0.02f);
+                Solid(towerFrame, "Base", Box(new Vector3(w * Spot + 0.9f, 0.22f, 1.2f)), new Vector3(0, -0.11f, 0.1f), Wood, 0.02f);
+            }
+            else
+            {
+                Solid(towerFrame, "Base", Box(new Vector3(w * Spot + 0.7f, 0.2f, d * Spot + 0.7f)), new Vector3(0, -0.1f, 0), Wood, 0.02f);
+                for (int spot = 0; spot < spots; spot++)
+                    Solid(towerFrame, "Rod", rodMesh, TowerSpot(spot) + Vector3.up * (h * Layer + 0.3f) / 2f, Bamboo, 0.012f);
+                // A bamboo rim at every tray: the steamer baskets.
+                for (int z = 0; z <= h; z++)
+                {
+                    float y = z * Layer + (z == 0 ? 0.03f : -0.02f);
+                    Mesh across = Box(new Vector3(w * Spot + 0.12f, 0.06f, 0.06f)), along = Box(new Vector3(0.06f, 0.06f, d * Spot + 0.12f));
+                    Solid(towerFrame, "Rim", across, new Vector3(0, y, -ez - 0.03f), Bamboo, 0.008f);
+                    Solid(towerFrame, "Rim", across, new Vector3(0, y, ez + 0.03f), Bamboo, 0.008f);
+                    Solid(towerFrame, "Rim", along, new Vector3(-ex - 0.03f, y, 0), Bamboo, 0.008f);
+                    Solid(towerFrame, "Rim", along, new Vector3(ex + 0.03f, y, 0), Bamboo, 0.008f);
+                }
+                // The trays laid flat, for the side-by-side view.
+                for (int z = 0; z < h; z++)
+                    Solid(trayFrame, "Tray", Box(new Vector3(w * Spot + 0.3f, 0.1f, d * Spot + 0.3f)), TrayCentre(z) - Vector3.up * 0.2f, Bamboo, 0.015f);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                slots[i] = Solid(root, "Slot", slotMesh, Vector3.zero, flat ? new Color(0.66f, 0.56f, 0.38f) : new Color(0.7f, 0.6f, 0.42f), 0.006f).transform;
+                if (flat) slots[i].localRotation = Quaternion.Euler(90f, 0f, 0f);
+            }
+            for (int spot = 0; spot < spots; spot++)
+            {
+                ghosts[spot] = Glow(root, "Ghost", discMesh, Color.clear).transform;
+                rings[spot] = Glow(root, "Ring", ringMesh, Color.clear).transform;
+                columns[spot] = Glow(root, "Column", columnMesh, Color.clear).transform;
+                lids[spot] = Solid(root, "Lid", Prism(4, DiscRadius * 0.7f, 0.08f, 45f, false), Vector3.zero, LockColour, 0.012f).transform;
+            }
+            lastMark = Glow(root, "Last", Ring(DiscRadius * 0.18f, DiscRadius * 0.3f, 20), new Color(0.98f, 0.96f, 0.9f, 0.95f)).transform;
+            quarter = 0; yaw = yawGoal = 0f;
+            Layout();
+        }
+
+        // ── Where things go ───────────────────────────────────────
+        Vector3 TowerSpot(int spot)
+        {
+            int x = spot % width, y = spot / width;
+            return new Vector3((x - (width - 1) / 2f) * Spot, 0f, (y - (depth - 1) / 2f) * Spot);
+        }
+
+        int trayColumns = 1, trayRows = 1;
+        Vector3 TrayCentre(int z)
+        {
+            float pw = width * Spot + 1.2f, ph = depth * Spot + 1.4f;
+            int c = z % trayColumns, r = z / trayColumns;
+            return new Vector3((c - (trayColumns - 1) / 2f) * pw, 0f, ((trayRows - 1) / 2f - r) * ph);
+        }
+
+        Vector3 CellPosition(int cell)
+        {
+            int spots = width * depth, spot = cell % spots, z = cell / spots;
+            if (flat) return new Vector3((spot - (width - 1) / 2f) * Spot, (z + 0.5f) * Spot, 0f);
+            if (mode == Mode.Trays) return TrayCentre(z) + TowerSpot(spot);
+            return TowerSpot(spot) + Vector3.up * (z * Layer + DiscHeight / 2f + 0.05f);
+        }
+        Quaternion CellRotation() { return flat ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity; }
+
+        void Layout()
+        {
+            if (root == null) return;
+            if (!flat)
+            {
+                // Choose how many trays go across so they fill the canvas best.
+                float aspect = Mathf.Max(0.5f, (float)Screen.width / Mathf.Max(1, Screen.height));
+                float pw = width * Spot + 1.2f, ph = depth * Spot + 1.4f, bestSize = float.MaxValue;
+                for (int c = 1; c <= height; c++)
+                {
+                    int r = (height + c - 1) / c;
+                    float size = Mathf.Max(c * pw / aspect, r * ph);
+                    if (size < bestSize - 0.01f) { bestSize = size; trayColumns = c; trayRows = r; }
+                }
+                trayFrame.gameObject.SetActive(mode == Mode.Trays);
+                for (int z = 0; z < trayFrame.childCount; z++) trayFrame.GetChild(z).localPosition = TrayCentre(z) - Vector3.up * 0.2f;
+                towerFrame.gameObject.SetActive(mode == Mode.Tower);
+            }
+            for (int i = 0; i < slots.Length; i++)
+            {
+                slots[i].localPosition = CellPosition(i) + (flat ? new Vector3(0f, 0f, 0.22f) : Vector3.down * 0.13f);
+                slots[i].gameObject.SetActive((flat || mode == Mode.Trays) && shown != null && shown[i].State == CellState.Empty);
+            }
+            if (pieces != null) for (int i = 0; i < pieces.Length; i++) Place(i);
+            Mark();
+        }
+
+        void Place(int i)
+        {
+            Piece p = pieces[i];
+            if (p == null) return;
+            p.t.localPosition = CellPosition(i) + p.lift;
+            p.t.localRotation = CellRotation();
+            p.t.localScale = Vector3.one * p.scale;
+        }
+
+        // ── Looks ────────────────────────────────────────────────
+        static int KeyOf(Cell c) { return (int)c.State * 100 + (int)c.Owner * 10 + (int)c.Chip; }
+
+        void SetLook(int i, Cell c)
+        {
+            bool empty = c.State == CellState.Empty;
+            slots[i].gameObject.SetActive(empty && (flat || mode == Mode.Trays));
+            if (empty) { if (pieces[i] != null) pieces[i].t.gameObject.SetActive(false); return; }
+            Piece p = pieces[i] ?? (pieces[i] = MakePiece());
+            p.t.gameObject.SetActive(true);
+            int key = KeyOf(c);
+            if (p.key == key) return;
+            p.key = key;
+            bool stone = c.State == CellState.Stone || c.State == CellState.Wall;
+            p.mf.sharedMesh = stone ? stoneMesh : discMesh;
+            Color colour = c.State == CellState.Steaming ? SteamColour
+                : c.State == CellState.Wall ? Wood
+                : c.Owner == Side.You ? (stone ? YouStone : YouColour) : (stone ? RivalStone : RivalColour);
+            Paint(p.mr, colour, 0.02f);
+            bool chip = c.Chip != Chip.Plain && c.State != CellState.Wall;
+            p.inlay.gameObject.SetActive(chip);
+            if (chip) Paint(p.inlayRenderer, ChipColour(c.Chip), 0.01f);
+        }
+
+        static Color ChipColour(Chip chip)
+        {
+            switch (chip)
+            {
+                case Chip.Sesame: return new Color(0.94f, 0.87f, 0.66f);
+                case Chip.Chilli: return new Color(0.9f, 0.3f, 0.12f);
+                case Chip.Spark: return new Color(0.99f, 0.8f, 0.22f);
+                case Chip.Brush: return new Color(0.5f, 0.4f, 0.66f);
+                case Chip.Gong: return new Color(0.86f, 0.66f, 0.22f);
+                case Chip.Steamer: return new Color(0.98f, 0.98f, 0.95f);
+                case Chip.Ember: return new Color(0.97f, 0.52f, 0.16f);
+                default: return PaperColour;
+            }
+        }
+
+        Piece MakePiece()
+        {
+            var p = new Piece();
+            GameObject go = Solid(root, "Counter", discMesh, Vector3.zero, YouColour, 0.02f);
+            p.t = go.transform; p.mf = go.GetComponent<MeshFilter>(); p.mr = go.GetComponent<MeshRenderer>();
+            GameObject inlay = Solid(p.t, "Chip", inlayMesh, Vector3.up * (DiscHeight / 2f + 0.012f), PaperColour, 0.01f);
+            p.inlay = inlay.transform; p.inlayRenderer = inlay.GetComponent<MeshRenderer>();
+            return p;
+        }
+
+        // The scan highlight, locks, the Gong, and the last counter played.
+        void Mark()
+        {
+            if (ghosts == null || shown == null) return;
+            int spots = width * depth;
+            bool trays = mode == Mode.Trays && !flat;
+            for (int spot = 0; spot < spots; spot++)
+            {
+                bool lit = highlight.Contains(spot);
+                int landing = -1;
+                for (int z = 0; z < height; z++) if (shown[z * spots + spot].State == CellState.Empty) { landing = z; break; }
+                Vector3 top = flat ? new Vector3((spot - (width - 1) / 2f) * Spot, height * Spot + 0.45f, 0f) : TowerSpot(spot) + Vector3.up * (height * Layer + 0.42f);
+
+                ghosts[spot].gameObject.SetActive(lit && landing >= 0);
+                if (lit && landing >= 0)
+                {
+                    ghosts[spot].localPosition = CellPosition(landing * spots + spot);
+                    ghosts[spot].localRotation = CellRotation();
+                    Tint(ghosts[spot], new Color(highlightColour.r, highlightColour.g, highlightColour.b, 0.75f));
+                }
+                bool locked = spot == lockedSpot, forced = spot == forcedSpot;
+                columns[spot].gameObject.SetActive(!trays && (lit || locked || forced));
+                if (!trays && (lit || locked || forced))
+                {
+                    Color c = lit ? highlightColour : forced ? GongColour : LockColour;
+                    columns[spot].localPosition = flat ? new Vector3(top.x, height * Spot / 2f, -0.05f) : TowerSpot(spot) + Vector3.up * (height * Layer + 0.2f) / 2f;
+                    Tint(columns[spot], new Color(c.r, c.g, c.b, lit ? 0.22f : 0.14f));
+                }
+                // A ring over the top of the stack (or round the landing place, in the trays view).
+                bool ring = lit || forced;
+                rings[spot].gameObject.SetActive(ring);
+                if (ring)
+                {
+                    rings[spot].localPosition = trays ? (landing >= 0 ? CellPosition(landing * spots + spot) : TrayCentre(height - 1) + TowerSpot(spot)) + Vector3.up * 0.2f : top;
+                    rings[spot].localRotation = flat ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity;
+                    Color c = lit ? highlightColour : GongColour;
+                    Tint(rings[spot], new Color(c.r, c.g, c.b, 0.95f));
+                }
+                // A red lid on a locked stack.
+                lids[spot].gameObject.SetActive(locked);
+                if (locked) lids[spot].localPosition = trays ? TrayCentre(height - 1) + TowerSpot(spot) + Vector3.up * 0.3f : top + Vector3.up * 0.08f;
+            }
+            lastMark.gameObject.SetActive(lastCell >= 0 && lastCell < shown.Length && shown[lastCell].State != CellState.Empty);
+            if (lastMark.gameObject.activeSelf)
+            {
+                lastMark.localPosition = CellPosition(lastCell) + (flat ? new Vector3(0, 0, -DiscHeight / 2f - 0.02f) : Vector3.up * (DiscHeight / 2f + 0.03f));
+                lastMark.localRotation = flat ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity;
+            }
+        }
+
+        // ── Animation ────────────────────────────────────────────
+        IEnumerator Run()
+        {
+            running = true;
+            while (queue.Count > 0)
+            {
+                Entry e = queue.Dequeue();
+                foreach (Change c in e.changes)
+                {
+                    switch (c.Kind)
+                    {
+                        case ChangeKind.Placed: yield return Drop(c.Cell, new Cell { Owner = c.Side, Chip = c.Chip, State = c.Steaming ? CellState.Steaming : CellState.Live }); break;
+                        case ChangeKind.Relit: yield return Pop(c.Cell, e.cells[c.Cell].State == CellState.Live ? e.cells[c.Cell] : new Cell { Owner = c.Side, State = CellState.Live }, tuning.relightTime); break;
+                        case ChangeKind.Steamed: yield return Pop(c.Cell, new Cell { Owner = c.Side, Chip = Chip.Steamer, State = CellState.Live }, tuning.steamTime); break;
+                        case ChangeKind.Stoned: yield return Stone(c.Line, e); break;
+                    }
+                }
+                Settle(e);
+            }
+            running = false;
+        }
+
+        void Settle(Entry e)
+        {
+            shown = e.cells;
+            for (int i = 0; i < shown.Length; i++)
+            {
+                SetLook(i, shown[i]);
+                if (pieces[i] != null) { pieces[i].lift = Vector3.zero; pieces[i].scale = 1f; Place(i); }
+            }
+            lastCell = e.last; lockedSpot = e.locked; forcedSpot = e.forced;
+            Mark();
+        }
+
+        float Time01(float elapsed, float duration) { return duration <= 0f ? 1f : Mathf.Clamp01(elapsed / duration); }
+
+        IEnumerator Drop(int cell, Cell look)
+        {
+            if (cell < 0 || cell >= shown.Length) yield break;
+            shown[cell] = look;
+            SetLook(cell, look);
+            Piece p = pieces[cell];
+            Mark();
+            if (tuning.reducedMotion) { p.lift = Vector3.zero; p.scale = 1f; Place(cell); yield return Wait(0.15f); yield break; }
+            bool trays = mode == Mode.Trays && !flat;
+            int z = cell / (width * depth);
+            float fall = trays ? 0f : (flat ? (height - z) * Spot + 0.6f : (height - z) * Layer + 0.8f);
+            float full = flat ? height * Spot + 0.6f : height * Layer + 0.8f;
+            float duration = trays ? 0.25f : tuning.dropTime * Mathf.Sqrt(fall / full);
+            for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
+            {
+                float k = Time01(t, duration);
+                if (trays) { p.scale = Mathf.Lerp(1.6f, 1f, k * k); }
+                else p.lift = Vector3.up * fall * (1f - k * k);
+                Place(cell);
+                yield return null;
+            }
+            // A small bounce on landing.
+            for (float t = 0f; t < tuning.bounceTime; t += Time.unscaledDeltaTime)
+            {
+                float k = Time01(t, tuning.bounceTime);
+                p.lift = Vector3.up * Mathf.Sin(k * Mathf.PI) * tuning.dropBounce * (trays ? 0f : 1f);
+                p.scale = 1f + Mathf.Sin(k * Mathf.PI) * (trays ? 0.08f : 0f);
+                Place(cell);
+                yield return null;
+            }
+            p.lift = Vector3.zero; p.scale = 1f; Place(cell);
+        }
+
+        IEnumerator Pop(int cell, Cell look, float duration)
+        {
+            if (cell < 0 || cell >= shown.Length) yield break;
+            shown[cell] = look;
+            SetLook(cell, look);
+            Piece p = pieces[cell];
+            if (p == null) yield break;
+            if (tuning.reducedMotion) { yield return Wait(0.15f); yield break; }
+            for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
+            {
+                p.scale = 1f + 0.25f * Mathf.Sin(Time01(t, duration) * Mathf.PI);
+                Place(cell);
+                yield return null;
+            }
+            p.scale = 1f; Place(cell);
+        }
+
+        // A four turning to stone: it glows, then each counter is stamped down as stone, one after another.
+        IEnumerator Stone(int[] line, Entry e)
+        {
+            if (line == null) yield break;
+            if (!tuning.reducedMotion)
+            {
+                for (float t = 0f; t < tuning.stoneHold; t += Time.unscaledDeltaTime)
+                {
+                    float pulse = 1f + tuning.stonePulse * Mathf.Sin(Time01(t, tuning.stoneHold) * Mathf.PI);
+                    foreach (int i in line) if (pieces[i] != null) { pieces[i].scale = pulse; Place(i); }
+                    yield return null;
+                }
+            }
+            foreach (int i in line)
+            {
+                Cell stone = shown[i];
+                stone.State = CellState.Stone;
+                shown[i] = stone;
+                SetLook(i, stone);
+                if (pieces[i] == null) continue;
+                if (tuning.reducedMotion) { pieces[i].scale = 1f; Place(i); continue; }
+                for (float t = 0f; t < tuning.stoneTime; t += Time.unscaledDeltaTime)
+                {
+                    float k = Time01(t, tuning.stoneTime);
+                    pieces[i].scale = Mathf.Lerp(tuning.stoneStamp, 1f, k * k);
+                    Place(i);
+                    yield return null;
+                }
+                pieces[i].scale = 1f; Place(i);
+                yield return Wait(tuning.stoneStagger);
+            }
+            yield return Wait(tuning.reducedMotion ? 0.2f : 0.3f);
+        }
+
+        static IEnumerator Wait(float seconds)
+        {
+            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime) yield return null;
+        }
+
+        // ── Camera and paper ────────────────────────────────────
+        void LateUpdate()
+        {
+            if (cam == null) cam = Camera.main;
+            if (cam == null || root == null) return;
+            yaw = tuning.reducedMotion ? yawGoal : Mathf.Lerp(yaw, yawGoal, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 9f));
+            if (Mathf.Abs(yaw - yawGoal) < 0.05f) yaw = yawGoal;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = PaperColour;
+            cam.nearClipPlane = 0.1f; cam.farClipPlane = 300f;
+            float aspect = Mathf.Max(0.3f, cam.aspect);
+            if (mode == Mode.Trays && !flat)
+            {
+                cam.orthographic = true;
+                float pw = width * Spot + 1.2f, ph = depth * Spot + 1.4f;
+                cam.orthographicSize = Mathf.Max(trayRows * ph, trayColumns * pw / aspect) / 2f * 1.04f;
+                cam.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                cam.transform.position = new Vector3(0f, 60f, -0.15f);
+            }
+            else
+            {
+                cam.orthographic = false;
+                cam.fieldOfView = 30f;
+                float ex = width * Spot / 2f + 0.5f, ez = depth * Spot / 2f + 0.5f;
+                float ey = (flat ? height * Spot : height * Layer) / 2f + 0.55f;
+                Vector3 centre = new Vector3(0f, ey - 0.35f, 0f);
+                float radius = Mathf.Sqrt(ex * ex + ey * ey + (flat ? 0.3f : ez * ez));
+                float vHalf = cam.fieldOfView * 0.5f * Mathf.Deg2Rad;
+                float hHalf = Mathf.Atan(Mathf.Tan(vHalf) * aspect);
+                float distance = radius / Mathf.Sin(Mathf.Min(vHalf, hHalf)) * (flat ? 0.9f : 0.86f);
+                Quaternion turn = Quaternion.Euler(flat ? 8f : 27f, (flat ? 0f : 28f) + yaw, 0f);
+                cam.transform.position = centre + turn * new Vector3(0f, 0f, -distance);
+                cam.transform.rotation = turn;
+            }
+            FitBackground();
+        }
+
+        void FitBackground()
+        {
+            if (paperInstance == null) return;
+            if (background == null)
+            {
+                var go = new GameObject("Paper");
+                go.AddComponent<MeshFilter>().sharedMesh = quadMesh;
+                go.AddComponent<MeshRenderer>().sharedMaterial = paperInstance;
+                background = go.transform;
+            }
+            background.SetParent(cam.transform, false);
+            float d = 250f;
+            float h = cam.orthographic ? cam.orthographicSize * 2f : 2f * d * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            background.localPosition = new Vector3(0f, 0f, d);
+            background.localRotation = Quaternion.identity;
+            background.localScale = new Vector3(h * cam.aspect, h, 1f);
+            // Cover the screen without stretching the paper.
+            Texture tex = paperInstance.mainTexture;
+            if (tex != null)
+            {
+                float screen = cam.aspect, image = (float)tex.width / Mathf.Max(1, tex.height);
+                Vector2 scale = screen > image ? new Vector2(1f, image / screen) : new Vector2(screen / image, 1f);
+                paperInstance.mainTextureScale = scale;
+                paperInstance.mainTextureOffset = (Vector2.one - scale) / 2f;
+            }
+        }
+
+        IEnumerator LoadPaper()
+        {
+            if (paper == null) yield break;
+            string url = Application.streamingAssetsPath + "/art/paper.jpg";
+            if (!url.Contains("://")) url = "file://" + url;
+            using (UnityWebRequest req = UnityWebRequest.Get(url))
+            {
+                yield return req.SendWebRequest();
+                if (req.result != UnityWebRequest.Result.Success) yield break;
+                var tex = new Texture2D(2, 2, TextureFormat.RGB24, false);
+                if (!tex.LoadImage(req.downloadHandler.data)) yield break;
+                tex.wrapMode = TextureWrapMode.Clamp;
+                paperInstance = new Material(paper) { mainTexture = tex };
+            }
+        }
+
+        // ── Labels: spot names, tray numbers ─────────────────────
+        GUIStyle labelStyle;
+        void OnGUI()
+        {
+            if (cam == null || root == null || Event.current.type != EventType.Repaint) return;
+            if (labelStyle == null) labelStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            labelStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height * 0.03f), 11, 30);
+            float ex = width * Spot / 2f, ez = depth * Spot / 2f;
+            if (flat)
+            {
+                for (int x = 0; x < width; x++) Label(new Vector3((x - (width - 1) / 2f) * Spot, -0.45f, -0.6f), (x + 1).ToString());
+                return;
+            }
+            if (mode == Mode.Trays)
+            {
+                for (int z = 0; z < height; z++)
+                {
+                    Vector3 c = TrayCentre(z);
+                    Label(c + new Vector3(0f, 0f, ez + 0.5f), "Tray " + (z + 1));
+                    for (int x = 0; x < width; x++) Label(c + new Vector3((x - (width - 1) / 2f) * Spot, 0f, -ez - 0.35f), (x + 1).ToString(), 0.75f);
+                    for (int y = 0; y < depth; y++) Label(c + new Vector3(-ex - 0.35f, 0f, (y - (depth - 1) / 2f) * Spot), ((char)('A' + y)).ToString(), 0.75f);
+                }
+                return;
+            }
+            // Numbers on the front and back edges, letters on both sides, so they read from any turn.
+            for (int x = 0; x < width; x++)
+            {
+                float px = (x - (width - 1) / 2f) * Spot;
+                Label(new Vector3(px, 0f, -ez - 0.6f), (x + 1).ToString());
+                Label(new Vector3(px, 0f, ez + 0.6f), (x + 1).ToString(), 0.7f);
+            }
+            for (int y = 0; y < depth; y++)
+            {
+                float pz = (y - (depth - 1) / 2f) * Spot;
+                Label(new Vector3(-ex - 0.6f, 0f, pz), ((char)('A' + y)).ToString());
+                Label(new Vector3(ex + 0.6f, 0f, pz), ((char)('A' + y)).ToString(), 0.7f);
+            }
+            // Tray numbers up the corner post that is furthest left on screen.
+            Vector3 best = Vector3.zero; float left = float.MaxValue;
+            foreach (Vector3 corner in new[] { new Vector3(-ex, 0, -ez), new Vector3(ex, 0, -ez), new Vector3(-ex, 0, ez), new Vector3(ex, 0, ez) })
+            {
+                Vector3 sp = cam.WorldToScreenPoint(corner);
+                if (sp.x < left) { left = sp.x; best = corner; }
+            }
+            Vector3 outward = new Vector3(Mathf.Sign(best.x), 0f, Mathf.Sign(best.z)) * 0.55f;
+            for (int z = 0; z < height; z++) Label(best + outward + Vector3.up * (z * Layer + Layer / 2f), "Tray " + (z + 1), 0.7f);
+        }
+
+        void Label(Vector3 world, string text, float size = 1f)
+        {
+            Vector3 sp = cam.WorldToScreenPoint(root.TransformPoint(world));
+            if (sp.z <= 0f) return;
+            int before = labelStyle.fontSize;
+            labelStyle.fontSize = Mathf.Max(10, Mathf.RoundToInt(before * size));
+            var r = new Rect(sp.x - 60f, Screen.height - sp.y - 16f, 120f, 32f);
+            labelStyle.normal.textColor = PaperColour;
+            GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), text, labelStyle);
+            labelStyle.normal.textColor = Ink;
+            GUI.Label(r, text, labelStyle);
+            labelStyle.fontSize = before;
+        }
+
+        // ── Making objects and meshes ───────────────────────────
+        GameObject Solid(Transform parent, string name, Mesh mesh, Vector3 position, Color colour, float outline)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = position;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = wash;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            Paint(mr, colour, outline);
+            return go;
+        }
+
+        GameObject Glow(Transform parent, string name, Mesh mesh, Color colour)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = glow;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            Tint(go.transform, colour);
+            go.SetActive(false);
+            return go;
+        }
+
+        static void Paint(Renderer r, Color colour, float outline)
+        {
+            r.GetPropertyBlock(block);
+            block.SetColor("_Color", colour);
+            block.SetFloat("_Outline", outline);
+            r.SetPropertyBlock(block);
+        }
+
+        static void Tint(Transform t, Color colour)
+        {
+            var r = t.GetComponent<Renderer>();
+            r.GetPropertyBlock(block);
+            block.SetColor("_Color", colour);
+            r.SetPropertyBlock(block);
+        }
+
+        // A prism standing on the XZ plane, centred on the origin: a disc with many sides, a square stone
+        // with four. Smooth sides for round things.
+        static Mesh Prism(int sides, float radius, float h, float phaseDegrees, bool smooth)
+        {
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var tri = new List<int>();
+            float top = h / 2f, bottom = -h / 2f, phase = phaseDegrees * Mathf.Deg2Rad;
+            Vector3 P(int k, float y) { float a = phase + k * 2f * Mathf.PI / sides; return new Vector3(Mathf.Cos(a) * radius, y, Mathf.Sin(a) * radius); }
+            // Top cap, facing up.
+            int c = v.Count; v.Add(new Vector3(0, top, 0)); n.Add(Vector3.up);
+            for (int k = 0; k <= sides; k++) { v.Add(P(k, top)); n.Add(Vector3.up); }
+            for (int k = 0; k < sides; k++) { tri.Add(c); tri.Add(c + 2 + k); tri.Add(c + 1 + k); }
+            // Bottom cap, facing down.
+            c = v.Count; v.Add(new Vector3(0, bottom, 0)); n.Add(Vector3.down);
+            for (int k = 0; k <= sides; k++) { v.Add(P(k, bottom)); n.Add(Vector3.down); }
+            for (int k = 0; k < sides; k++) { tri.Add(c); tri.Add(c + 1 + k); tri.Add(c + 2 + k); }
+            // Sides.
+            for (int k = 0; k < sides; k++)
+            {
+                Vector3 b0 = P(k, bottom), b1 = P(k + 1, bottom), t0 = P(k, top), t1 = P(k + 1, top);
+                Vector3 face = new Vector3((b0.x + b1.x) / 2f, 0f, (b0.z + b1.z) / 2f).normalized;
+                Vector3 n0 = smooth ? new Vector3(b0.x, 0f, b0.z).normalized : face, n1 = smooth ? new Vector3(b1.x, 0f, b1.z).normalized : face;
+                int s = v.Count;
+                v.Add(b0); v.Add(b1); v.Add(t0); v.Add(t1);
+                n.Add(n0); n.Add(n1); n.Add(n0); n.Add(n1);
+                tri.Add(s); tri.Add(s + 2); tri.Add(s + 3);
+                tri.Add(s); tri.Add(s + 3); tri.Add(s + 1);
+            }
+            var m = new Mesh();
+            m.SetVertices(v); m.SetNormals(n); m.SetTriangles(tri, 0);
+            m.RecalculateBounds();
+            return m;
+        }
+
+        static Mesh Box(Vector3 size)
+        {
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var tri = new List<int>();
+            Vector3 half = size / 2f;
+            foreach (Vector3 face in new[] { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
+            {
+                Vector3 up = Mathf.Abs(face.y) > 0.5f ? Vector3.forward : Vector3.up;
+                Vector3 right = Vector3.Cross(face, up);
+                Vector3 c = Vector3.Scale(face, half), u = Vector3.Scale(right, half), w = Vector3.Scale(up, half);
+                int s = v.Count;
+                v.Add(c - u - w); v.Add(c - u + w); v.Add(c + u + w); v.Add(c + u - w);
+                for (int k = 0; k < 4; k++) n.Add(face);
+                tri.Add(s); tri.Add(s + 1); tri.Add(s + 2);
+                tri.Add(s); tri.Add(s + 2); tri.Add(s + 3);
+            }
+            var m = new Mesh();
+            m.SetVertices(v); m.SetNormals(n); m.SetTriangles(tri, 0);
+            m.RecalculateBounds();
+            return m;
+        }
+
+        // A flat ring in the XZ plane (drawn from both sides by the glow shader).
+        static Mesh Ring(float inner, float outer, int sides)
+        {
+            var v = new List<Vector3>(); var tri = new List<int>();
+            for (int k = 0; k <= sides; k++)
+            {
+                float a = k * 2f * Mathf.PI / sides;
+                v.Add(new Vector3(Mathf.Cos(a) * inner, 0f, Mathf.Sin(a) * inner));
+                v.Add(new Vector3(Mathf.Cos(a) * outer, 0f, Mathf.Sin(a) * outer));
+            }
+            for (int k = 0; k < sides; k++)
+            {
+                int s = k * 2;
+                tri.Add(s); tri.Add(s + 2); tri.Add(s + 1);
+                tri.Add(s + 1); tri.Add(s + 2); tri.Add(s + 3);
+            }
+            var m = new Mesh();
+            m.SetVertices(v); m.SetTriangles(tri, 0);
+            var normals = new List<Vector3>(); for (int k = 0; k < v.Count; k++) normals.Add(Vector3.up);
+            m.SetNormals(normals);
+            m.RecalculateBounds();
+            return m;
+        }
+
+        static Mesh Quad()
+        {
+            var m = new Mesh();
+            m.SetVertices(new List<Vector3> { new Vector3(-0.5f, -0.5f, 0), new Vector3(-0.5f, 0.5f, 0), new Vector3(0.5f, 0.5f, 0), new Vector3(0.5f, -0.5f, 0) });
+            m.SetUVs(0, new List<Vector2> { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) });
+            m.SetTriangles(new List<int> { 0, 1, 2, 0, 2, 3 }, 0);
+            m.RecalculateBounds();
+            return m;
+        }
+    }
+}

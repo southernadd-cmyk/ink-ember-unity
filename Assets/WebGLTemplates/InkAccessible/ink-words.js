@@ -1,17 +1,22 @@
 // Ink & Ember: reading Unity's published state, saving it, and describing the board in words.
 // No DOM in here, so tests can drive it directly.
 //
-// Unity (Assets/Scripts/InkGame.cs) publishes, per cell (index = row * 7 + col, row 0 at the bottom):
-// owners (0 none, 1 you, 2 the rival), states (0 empty, 1 live, 2 stone, 3 steaming, 4 wall) and
-// chips (an index into CHIPS). Also: legal[7] (plain drops open to you), moves (every legal move for
-// you, as "drop|chip|col|target", "seal|col" or "choose|i"), choices (a line to choose, in words),
-// lockedColumn, forcedColumn, seals, kitIds/kitCharges, save, scores, turn, message, rival.
+// The board is a tower: width × depth spots, each a stack `rows` high (a tower's layers are trays). The
+// flat board is a tower one spot deep (7 × 1 × 8), where a spot is a column. Unity
+// (Assets/Scripts/InkGame.cs) publishes, per cell (index = row * columns + spot, columns = width × depth,
+// spot = y * width + x, row 0 at the bottom): owners (0 none, 1 you, 2 the rival), states (0 empty,
+// 1 live, 2 stone, 3 steaming, 4 wall) and chips (an index into CHIPS). Also: legal (plain drops open to
+// you, per spot), moves ("drop|chip|spot|target", "seal|spot" or "choose|i"), choices (a line to choose,
+// in words), lockedColumn, forcedColumn, seals, kitIds/kitCharges, save, scores, turn, message, rival,
+// board, view, and on your turn wins / threats / gifts (spots: where you can make a line, where the
+// rival can, and where your counter would hand the rival a line just above it).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.InkWords = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  // The flat board's shape, the default before Unity reports a board.
   const COLS = 7, ROWS = 8, TARGET = 2;
   const EMPTY = 0, LIVE = 1, STONE = 2, STEAM = 3, WALL = 4;
 
@@ -19,10 +24,10 @@
   const CHIPS = [
     { id: 'plain', name: 'Plain', summary: 'No extra effect.' },
     { id: 'sesame', name: 'Sesame', summary: 'Earns a coin if it ends up in a scoring line.' },
-    { id: 'chilli', name: 'Chilli', summary: 'Locks a column next to it for the rival\'s next turn.' },
-    { id: 'spark', name: 'Spark', summary: 'Locks its own column for the rival\'s next turn.' },
+    { id: 'chilli', name: 'Chilli', summary: 'Locks a column or spot next to it for the rival\'s next turn.' },
+    { id: 'spark', name: 'Spark', summary: 'Locks its own column or spot for the rival\'s next turn.' },
     { id: 'brush', name: 'Brush', summary: 'Restores a used seal if it ends up in a scoring line.' },
-    { id: 'gong', name: 'Gong', summary: 'Order up! The rival\'s next counter must go in the same column.' },
+    { id: 'gong', name: 'Gong', summary: 'Order up! The rival\'s next counter must go in the same column or spot.' },
     { id: 'steamer', name: 'Steamer', summary: 'Lands steaming: nobody\'s for a turn, then it turns into yours.' },
     { id: 'ember', name: 'Ember', summary: 'Drop it onto one of your stones: that stone comes back to life and can score again.' },
   ];
@@ -31,21 +36,30 @@
   const RIVALS = [
     { id: 'regular', name: 'The Regular', teaches: 'Learns threats and blocks. Makes the odd mistake.' },
     { id: 'rider', name: 'The Delivery Rider', teaches: 'Plays fast and attacks: watch for two threats at once. Carries a Chilli.' },
-    { id: 'chef', name: 'The Neighbouring Chef', teaches: 'Patient, and plays for the odd and even rows. Carries a Spark and a seal.' },
+    { id: 'chef', name: 'The Neighbouring Chef', teaches: 'Patient, and plays for the odd and even layers. Carries a Spark and a seal.' },
+  ];
+
+  const BOARDS = [
+    { id: 'tower4', name: 'The steamer tower', detail: '4 by 4 spots, 4 trays high. Lines run in every direction, even through the tower. First to 2 lines.' },
+    { id: 'tower5', name: 'The big tower', detail: '5 by 5 spots, 5 trays high, for the Night Market. First to 3 lines.' },
+    { id: 'flat', name: 'The flat board', detail: '7 columns, 8 rows, like classic four in a row. First to 2 lines. A gentle start.' },
   ];
 
   const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-  const ints = (a, lo, hi) => Array.isArray(a) && a.length === COLS * ROWS && a.every(v => isInt(v, lo, hi));
   const strings = a => Array.isArray(a) && a.every(v => typeof v === 'string');
+  const shape = s => ({ spots: s.columns, rows: s.rows, width: s.width || s.columns, depth: s.depth || 1 });
+  const isTower = s => (s.depth || 1) > 1;
 
-  // Gravity: in every column, counters rest on the floor or on something; empty cells and walls
-  // have no owner, everything else does.
-  function legalPosition(owners, states) {
+  // Gravity: in every stack, counters rest on the floor or on something; empty cells and walls have
+  // no owner, everything else does.
+  function legalPosition(owners, states, spots = COLS, rows = ROWS) {
+    const n = spots * rows;
+    const ints = (a, lo, hi) => Array.isArray(a) && a.length === n && a.every(v => isInt(v, lo, hi));
     if (!ints(owners, 0, 2) || !ints(states, 0, 4)) return false;
-    for (let c = 0; c < COLS; c++) {
+    for (let c = 0; c < spots; c++) {
       let gap = false;
-      for (let r = 0; r < ROWS; r++) {
-        const i = r * COLS + c, o = owners[i], st = states[i];
+      for (let r = 0; r < rows; r++) {
+        const i = r * spots + c, o = owners[i], st = states[i];
         if ((st === EMPTY || st === WALL) !== (o === 0)) return false;
         if (st === EMPTY) gap = true; else if (gap) return false;
       }
@@ -57,13 +71,22 @@
   function readState(json) {
     let s;
     try { s = typeof json === 'string' ? JSON.parse(json) : json; } catch (_) { return null; }
-    if (!s || s.columns !== COLS || s.rows !== ROWS || !legalPosition(s.owners, s.states) || !ints(s.chips, 0, CHIPS.length - 1) ||
-      !Array.isArray(s.legal) || s.legal.length !== COLS || !s.legal.every(v => typeof v === 'boolean') ||
+    if (!s || !isInt(s.columns, 4, 81) || !isInt(s.rows, 4, 10)) return null;
+    if (s.width === undefined) { s.width = s.columns; s.depth = 1; }
+    const spots = s.columns, n = spots * s.rows;
+    const spotList = a => a === undefined || (Array.isArray(a) && a.every(v => isInt(v, 0, spots - 1)));
+    if (!isInt(s.width, 4, 9) || !isInt(s.depth, 1, 9) || s.width * s.depth !== spots ||
+      !legalPosition(s.owners, s.states, spots, s.rows) || !Array.isArray(s.chips) || s.chips.length !== n || !s.chips.every(v => isInt(v, 0, CHIPS.length - 1)) ||
+      !Array.isArray(s.legal) || s.legal.length !== spots || !s.legal.every(v => typeof v === 'boolean') ||
       !isInt(s.playerScore, 0, 9) || !isInt(s.rivalScore, 0, 9) || !isInt(s.target, 1, 9) ||
       typeof s.playerTurn !== 'boolean' || typeof s.ended !== 'boolean' || typeof s.message !== 'string' ||
       !strings(s.moves) || !strings(s.choices) || !strings(s.kitIds) || !Array.isArray(s.kitCharges) ||
-      s.kitIds.length !== s.kitCharges.length || !isInt(s.lockedColumn, -1, COLS - 1) || !isInt(s.forcedColumn, -1, COLS - 1) ||
-      !isInt(s.seals, 0, 9) || typeof s.save !== 'string' || typeof s.rival !== 'string') return null;
+      s.kitIds.length !== s.kitCharges.length || !isInt(s.lockedColumn, -1, spots - 1) || !isInt(s.forcedColumn, -1, spots - 1) ||
+      !isInt(s.seals, 0, 9) || typeof s.save !== 'string' || typeof s.rival !== 'string' ||
+      !spotList(s.wins) || !spotList(s.threats) || !spotList(s.gifts)) return null;
+    s.wins = s.wins || []; s.threats = s.threats || []; s.gifts = s.gifts || [];
+    s.board = typeof s.board === 'string' ? s.board : (s.depth > 1 ? 'tower4' : 'flat');
+    s.view = typeof s.view === 'string' ? s.view : (s.depth > 1 ? 'tower' : 'flat');
     return s;
   }
 
@@ -74,10 +97,19 @@
   }
   function validSave(m) {
     return !!m && m.v === 2 && typeof m.save === 'string' && /^[a-z]+~v[12]\|/.test(m.save) && m.save.length < 1000 &&
-      isInt(m.playerScore, 0, TARGET - 1) && isInt(m.rivalScore, 0, TARGET - 1) && typeof m.rivalName === 'string';
+      isInt(m.playerScore, 0, 4) && isInt(m.rivalScore, 0, 4) && typeof m.rivalName === 'string';
   }
 
-  const height = (s, c) => { let r = 0; while (r < ROWS && s.states[r * COLS + c] !== EMPTY) r++; return r; };
+  const height = (s, c) => { let r = 0; while (r < s.rows && s.states[r * s.columns + c] !== EMPTY) r++; return r; };
+
+  // Spots in a tower are named like a map: a letter for the row from the front, a number from the left.
+  const spotCode = (s, c) => String.fromCharCode(65 + Math.floor(c / shape(s).width)) + (c % shape(s).width + 1);
+  // "Column 4" or "B3", to start a label or sentence; spotWord is for the middle of one.
+  const spotName = (s, c) => isTower(s) ? spotCode(s, c) : 'Column ' + (c + 1);
+  const spotWord = (s, c) => isTower(s) ? spotCode(s, c) : 'column ' + (c + 1);
+  const layerWord = (s, r) => (isTower(s) ? 'tray ' : 'row ') + (r + 1);
+  const chooseWord = s => isTower(s) ? 'spot' : 'column';
+  const listWords = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 
   function cellWord(s, i) {
     const st = s.states[i], mine = s.owners[i] === 1, chip = CHIPS[s.chips[i]];
@@ -87,17 +119,33 @@
     return chip && chip.id !== 'plain' ? what + ' ' + chip.name : what;
   }
 
-  // "Column 4: yours, rival stone from the bottom. 6 spaces left."
+  // "Column 4: yours, rival stone from the bottom. 6 spaces left." or "B3: … 2 trays left."
   function columnWords(s, c) {
-    const h = height(s, c), head = 'Column ' + (c + 1) + ': ';
+    const h = height(s, c), head = spotName(s, c) + ': ';
     let tail = '';
     if (s.playerTurn && s.forcedColumn === c) tail = ' You must play here this turn.';
     else if (s.playerTurn && s.lockedColumn === c) tail = ' Locked for you this turn.';
     if (!h) return head + 'empty.' + tail;
     const discs = [];
-    for (let r = 0; r < h; r++) discs.push(cellWord(s, r * COLS + c));
-    const room = ROWS - h;
-    return head + discs.join(', ') + ' from the bottom. ' + (room ? room + (room === 1 ? ' space left.' : ' spaces left.') : 'Full.') + tail;
+    for (let r = 0; r < h; r++) discs.push(cellWord(s, r * s.columns + c));
+    const room = s.rows - h, unit = isTower(s) ? ' tray' : ' space';
+    return head + discs.join(', ') + ' from the bottom. ' + (room ? room + unit + (room === 1 ? ' left.' : 's left.') : 'Full.') + tail;
+  }
+
+  // "Tray 2: yours at A1 and B2; rival at C3; your stone at D4. 12 spots empty."
+  function trayWords(s, z) {
+    const groups = new Map(); let empty = 0;
+    for (let c = 0; c < s.columns; c++) {
+      const i = z * s.columns + c;
+      if (s.states[i] === EMPTY) { empty++; continue; }
+      const w = cellWord(s, i);
+      if (!groups.has(w)) groups.set(w, []);
+      groups.get(w).push(spotCode(s, c));
+    }
+    const head = 'Tray ' + (z + 1) + ': ';
+    if (!groups.size) return head + 'empty.';
+    const parts = [...groups].map(([w, spots]) => w + ' at ' + listWords(spots));
+    return head + parts.join('; ') + '. ' + (empty ? empty + (empty === 1 ? ' spot' : ' spots') + ' empty.' : 'Full.');
   }
 
   function scoreWords(s) { return 'Lines: you ' + s.playerScore + ', rival ' + s.rivalScore + '. First to ' + (s.target || TARGET) + ' wins.'; }
@@ -109,22 +157,45 @@
   }
 
   function boardWords(s) {
+    if (isTower(s)) {
+      let top = 0;
+      for (let z = 0; z < s.rows; z++) for (let c = 0; c < s.columns; c++) if (s.states[z * s.columns + c] !== EMPTY) top = z + 1;
+      if (!top) return 'The tower is empty. ' + scoreWords(s);
+      const lines = [];
+      for (let z = 0; z < top; z++) lines.push(trayWords(s, z));
+      if (top === s.rows - 1) lines.push('Tray ' + s.rows + ' is empty.');
+      else if (top < s.rows) lines.push('Trays ' + (top + 1) + ' to ' + s.rows + ' are empty.');
+      lines.push(scoreWords(s));
+      return lines.join(' ');
+    }
     const lines = [], empty = [];
-    for (let c = 0; c < COLS; c++) { if (height(s, c)) lines.push(columnWords(s, c)); else empty.push(c + 1); }
+    for (let c = 0; c < s.columns; c++) { if (height(s, c)) lines.push(columnWords(s, c)); else empty.push(c + 1); }
     if (!lines.length) return 'The board is empty. ' + scoreWords(s);
     if (empty.length === 1) lines.push('Column ' + empty[0] + ' is empty.');
-    else if (empty.length) lines.push('Columns ' + empty.slice(0, -1).join(', ') + ' and ' + empty[empty.length - 1] + ' are empty.');
+    else if (empty.length) lines.push('Columns ' + listWords(empty) + ' are empty.');
     lines.push(scoreWords(s));
     return lines.join(' ');
   }
 
-  // Short label for a column choice: where the counter would land, and why it can't, if it can't.
+  // Short label for a spot or column: where the counter would land, and why it can't, if it can't.
   function columnLabel(s, c) {
-    const h = height(s, c), n = 'Column ' + (c + 1);
-    if (h >= ROWS) return n + ', full';
-    if (s.playerTurn && s.forcedColumn >= 0 && s.forcedColumn !== c) return n + ', not this turn: the Gong says column ' + (s.forcedColumn + 1);
+    const h = height(s, c), n = spotName(s, c);
+    if (h >= s.rows) return n + ', full';
+    if (s.playerTurn && s.forcedColumn >= 0 && s.forcedColumn !== c) return n + ', not this turn: the Gong says ' + spotWord(s, s.forcedColumn);
     if (s.playerTurn && s.lockedColumn === c) return n + ', locked this turn';
-    return n + ', lands in row ' + (h + 1);
+    return n + ', lands ' + (isTower(s) ? 'on ' : 'in ') + layerWord(s, h);
+  }
+
+  // Lines to watch: where you can make a line now, where the rival can (so you must block), and where
+  // a counter of yours would let the rival make one on top of it.
+  function hintWords(s) {
+    const names = a => listWords(a.map(c => spotWord(s, c)));
+    const words = [];
+    if (s.wins.length) words.push('You can make a line now at ' + names(s.wins) + '.');
+    if (s.threats.length) words.push(s.rivalName + ' can make a line at ' + names(s.threats) + '. ' + (s.threats.length === 1 ? 'Block it by playing there.' : 'You can only block one.'));
+    if (s.gifts.length) words.push('Careful: a counter at ' + names(s.gifts) + ' would let ' + s.rivalName + ' make a line on top of it.');
+    if (!words.length) words.push('Nobody can make a line in one move, and no spot gives one away.');
+    return words.join(' ');
   }
 
   // ── Moves ────────────────────────────────────────────────
@@ -134,9 +205,9 @@
     for (const m of s.moves) { const p = m.split('|'); kinds.add(p[0] === 'drop' ? p[1] : p[0]); }
     return kinds;
   }
-  // For a kind ('plain', a chip id or 'seal'): the columns you may play it in.
+  // For a kind ('plain', a chip id or 'seal'): the spots you may play it in.
   function columnsFor(s, kind) {
-    const cols = new Array(COLS).fill(false);
+    const cols = new Array(s.columns).fill(false);
     for (const m of s.moves) {
       const p = m.split('|');
       if (kind === 'seal' ? p[0] === 'seal' : p[0] === 'drop' && p[1] === kind) cols[+(kind === 'seal' ? p[1] : p[2])] = true;
@@ -153,8 +224,9 @@
   const targetOf = move => +move.split('|')[3];
 
   return {
-    COLS, ROWS, TARGET, EMPTY, LIVE, STONE, STEAM, WALL, CHIPS, RIVALS, chipById,
-    legalPosition, readState, toSave, validSave, columnWords, boardWords, scoreWords, kitWords, columnLabel,
+    COLS, ROWS, TARGET, EMPTY, LIVE, STONE, STEAM, WALL, CHIPS, RIVALS, BOARDS, chipById,
+    legalPosition, readState, toSave, validSave, columnWords, trayWords, boardWords, scoreWords, kitWords, columnLabel, hintWords,
+    shape, isTower, spotName, spotWord, spotCode, layerWord, chooseWord, listWords,
     moveKinds, columnsFor, movesFor, targetOf,
   };
 });

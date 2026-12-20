@@ -23,6 +23,17 @@ function state(over = {}) {
   return s;
 }
 
+// The 4×4×4 steamer tower: 16 spots, 4 trays.
+const SPOTS = 16, TRAYS = 4;
+function towerState(over = {}) {
+  const n = SPOTS * TRAYS;
+  return state({ columns: SPOTS, rows: TRAYS, width: 4, depth: 4, board: 'tower4', view: 'tower',
+    owners: Array(n).fill(0), states: Array(n).fill(0), chips: Array(n).fill(0), stones: Array(n).fill(false),
+    legal: Array(SPOTS).fill(true), moves: [...Array(SPOTS).keys()].map(c => 'drop|plain|' + c + '|-1'),
+    wins: [], threats: [], gifts: [],
+    save: 'regular~v2|4|4|4|2|1|1|0,0|1,0|0,0|0,0,1,0,0,1,0,0;0,0,0,0,0,0,0,0|-1|-1|' + '000'.repeat(n), ...over });
+}
+
 // A page with a stand-in Unity that answers like InkGame.cs does.
 function page({ search = '', saved = null } = {}) {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -35,14 +46,18 @@ function page({ search = '', saved = null } = {}) {
   let current = state();
   const unity = { SendMessage(obj, method, arg) {
     calls.push([method, arg]);
-    if (method === 'ResetGame') { current = state({ rival: arg, message: 'New game. Your turn. Choose a column.' }); w.inkGameState(JSON.stringify(current)); }
+    if (method === 'ResetGame') {
+      const [rival, board] = arg.split('|');
+      current = board === 'flat' ? state({ rival, message: 'New game. Your turn. Choose a column.' }) : towerState({ rival, message: 'New game. Your turn. Choose a spot.' });
+      w.inkGameState(JSON.stringify(current));
+    }
     if (method === 'LoadState') { current = state({ playerScore: 1, message: 'Game restored. Your turn.' }); w.inkGameState(JSON.stringify(current)); }
     if (method === 'PlayMove') {
       const [, chip, col] = arg.split('|'), c = Number(col);
-      const owners = current.owners.slice(), states = current.states.slice();
-      let r = 0; while (states[r * COLS + c]) r++;
-      owners[r * COLS + c] = 1; states[r * COLS + c] = 1;
-      current = state({ owners, states, playerTurn: false, moves: [], save: '', message: 'You placed a ' + chip + ' counter in column ' + (c + 1) + ', row ' + (r + 1) + '.', legal: Array(7).fill(false) });
+      const C = current.columns, owners = current.owners.slice(), states = current.states.slice();
+      let r = 0; while (states[r * C + c]) r++;
+      owners[r * C + c] = 1; states[r * C + c] = 1;
+      current = { ...current, owners, states, playerTurn: false, moves: [], save: '', wins: [], threats: [], gifts: [], message: 'You placed a ' + chip + ' counter in column ' + (c + 1) + ', row ' + (r + 1) + '.', legal: Array(C).fill(false) };
       w.inkGameState(JSON.stringify(current));
     }
   } };
@@ -111,16 +126,16 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
   assert.equal(w.localStorage.getItem('ink-ember-match'), null);
   choice('New game').click();
   assert.equal(q('screen-title').textContent, 'Choose a rival');
-  choice('The Neighbouring Chef').click();
-  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'chef']);
+  choice('The Neighbouring Chef').click(); choice('The flat board').click();
+  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'chef|flat']);
   assert.equal(q('screen-title').textContent, 'Your turn');
   assert.equal(JSON.parse(w.localStorage.getItem('ink-ember-match')).save.split('~')[0], 'chef', 'saved at the start of your turn');
   assert.equal(q('columns').hidden, false);
-  assert.equal(q('columns').children[3].getAttribute('aria-label'), 'Column 4, lands in row 1');
-  q('columns').children[3].click();
+  assert.equal([...q('columns').querySelectorAll('.col')][3].getAttribute('aria-label'), 'Column 4, lands in row 1');
+  [...q('columns').querySelectorAll('.col')][3].click();
   assert.deepEqual(calls[calls.length - 1], ['PlayMove', 'drop|plain|3|-1']);
   assert.equal(q('screen-title').textContent, 'The Regular\'s turn');
-  assert.ok(q('columns').children[0].disabled, 'columns are off during the rival\'s turn');
+  assert.ok([...q('columns').querySelectorAll('.col')][0].disabled, 'columns are off during the rival\'s turn');
   assert.ok(JSON.parse(w.localStorage.getItem('ink-ember-match')).save, 'the rival\'s turn doesn\'t overwrite the save');
   d.window.close();
 });
@@ -128,20 +143,20 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
 test('chips: choose one, see only its columns, cancel or play it', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click();
+  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click();
   push(state({ moves: [...plainMoves(), 'drop|gong|2|-1', 'drop|chilli|3|2', 'drop|chilli|3|4'], kitIds: ['chilli', 'gong', 'ember'], kitCharges: [1, 1, 1], seals: 0 }));
   choice('Use a chip or seal').click();
   assert.equal(q('screen-title').textContent, 'Chips and seals');
   assert.ok(choice('Ember (not this turn)').disabled);
   choice('Gong').click();
   assert.equal(q('screen-title').textContent, 'Your turn: Gong');
-  const cols = [...q('columns').children];
+  const cols = [...q('columns').querySelectorAll('.col')];
   assert.deepEqual(cols.map(b => b.disabled), [true, true, false, true, true, true, true]);
   assert.equal(cols[2].getAttribute('aria-label'), 'Gong in column 3');
   choice('Cancel Gong').click();
   assert.equal(q('screen-title').textContent, 'Your turn');
   choice('Use a chip or seal').click(); choice('Chilli').click();
-  q('columns').children[3].click();
+  [...q('columns').querySelectorAll('.col')][3].click();
   assert.equal(q('screen-title').textContent, 'Chilli in column 4');
   choice('Lock column 5').click();
   assert.deepEqual(calls[calls.length - 1], ['PlayMove', 'drop|chilli|3|4']);
@@ -151,10 +166,10 @@ test('chips: choose one, see only its columns, cancel or play it', () => {
 test('five in a row: you choose which four turn to stone', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click();
+  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click();
   push(state({ save: '', moves: ['choose|0', 'choose|1'], choices: ['across row 1, columns 1 to 4', 'across row 1, columns 2 to 5'], message: 'You have a line of 5. Choose which four turn to stone.' }));
   assert.equal(q('screen-title').textContent, 'Choose your line');
-  assert.ok([...q('columns').children].every(b => b.disabled), 'no drops while choosing');
+  assert.ok([...[...q('columns').querySelectorAll('.col')]].every(b => b.disabled), 'no drops while choosing');
   choice('Stone across row 1, columns 2 to 5').click();
   assert.deepEqual(calls[calls.length - 1], ['PlayMove', 'choose|1']);
   d.window.close();
@@ -180,12 +195,12 @@ test('the menu pauses the rival; Continue restores the saved game into Unity', (
 test('the end of a match clears the save and offers Play again', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Delivery Rider').click();
+  choice('New game').click(); choice('The Delivery Rider').click(); choice('The flat board').click();
   push(state({ ended: true, winner: 1, playerTurn: false, playerScore: 2, moves: [], save: '', message: 'Double line! You scored 2 lines at once. You win the match.', legal: Array(7).fill(false) }));
   assert.equal(q('screen-title').textContent, 'You win!');
   assert.equal(w.localStorage.getItem('ink-ember-match'), null);
   choice('Play again').click();
-  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'rider']);
+  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'rider|flat']);
   d.window.close();
 });
 
@@ -197,4 +212,96 @@ test('the manifest is one the switch hub accepts', () => {
   assert.equal(typeof m.hubs.switch, 'boolean');
   assert.equal(typeof m.hubs.benny, 'boolean');
   assert.ok(fs.existsSync(path.join(root, m.image)));
+});
+
+// ── The steamer tower ──────────────────────────────────────
+test('tower states: checked for their own shape', () => {
+  assert.ok(W.readState(JSON.stringify(towerState())));
+  assert.equal(W.readState(JSON.stringify(towerState({ width: 5 }))), null, 'width × depth must match the spots');
+  const floating = towerState(); floating.owners[SPOTS + 5] = 1; floating.states[SPOTS + 5] = 1;   // tray 2, nothing under it
+  assert.equal(W.readState(JSON.stringify(floating)), null);
+  assert.equal(W.readState(JSON.stringify(towerState({ wins: [16] }))), null, 'hint spots must exist');
+});
+
+test('the tower in words: spots named like a map, tray by tray, stacks from the bottom', () => {
+  const s = towerState();
+  const put = (spot, tray, owner, st = 1, chip = 0) => { const i = tray * SPOTS + spot; s.owners[i] = owner; s.states[i] = st; s.chips[i] = chip; };
+  put(0, 0, 1); put(1, 0, 1); put(6, 0, 2); put(6, 1, 1, 2); put(15, 0, 2, 1, 5);
+  assert.equal(W.spotName(s, 6), 'B3');
+  assert.equal(W.columnWords(s, 6), 'B3: rival, your stone from the bottom. 2 trays left.');
+  assert.equal(W.columnLabel(s, 6), 'B3, lands on tray 3');
+  assert.equal(W.columnLabel({ ...s, forcedColumn: 15 }, 6), 'B3, not this turn: the Gong says D4');
+  assert.equal(W.trayWords(s, 0), 'Tray 1: yours at A1 and A2; rival at B3; rival Gong at D4. 12 spots empty.');
+  assert.equal(W.trayWords(s, 2), 'Tray 3: empty.');
+  assert.equal(W.boardWords(s), 'Tray 1: yours at A1 and A2; rival at B3; rival Gong at D4. 12 spots empty. Tray 2: your stone at B3. 15 spots empty. Trays 3 to 4 are empty. Lines: you 0, rival 0. First to 2 wins.');
+});
+
+test('lines to watch: your lines, the rival\'s, and spots that give one away', () => {
+  assert.equal(W.hintWords(towerState()), 'Nobody can make a line in one move, and no spot gives one away.');
+  assert.equal(W.hintWords(towerState({ wins: [3], threats: [5], gifts: [9, 10] })),
+    'You can make a line now at A4. The Regular can make a line at B2. Block it by playing there. Careful: a counter at C2 and C3 would let The Regular make a line on top of it.');
+});
+
+test('a tower game: choose the board, then scan row by row and spot by spot', async () => {
+  const { d, w, q, calls, unity, choice } = page();
+  w.inkUnityReady(unity);
+  choice('New game').click(); choice('The Regular').click();
+  assert.equal(q('screen-title').textContent, 'Choose a board');
+  choice('The steamer tower').click();
+  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'regular|tower4']);
+  assert.equal(q('screen-title').textContent, 'Your turn');
+  const rows = [...q('columns').querySelectorAll('.spot-row')];
+  assert.equal(rows.length, 4);
+  assert.equal(rows[3].getAttribute('aria-label'), 'Row A', 'row A, the front, is at the bottom');
+  assert.equal(rows[3].querySelectorAll('.col')[1].getAttribute('aria-label'), 'A2, lands on tray 1');
+  assert.ok(choice('Turn the tower') && choice('Lines to watch'));
+
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const press = async code => {
+    w.document.dispatchEvent(new w.KeyboardEvent('keydown', { code, bubbles: true }));
+    await pause(70);
+    w.document.dispatchEvent(new w.KeyboardEvent('keyup', { code, bubbles: true }));
+    await pause(70);                                        // the scanner ignores presses closer than 50 ms
+  };
+  const lastHighlight = () => calls.filter(c => c[0] === 'HighlightColumn').pop()[1].split('|')[0];
+  await press('Space');                                     // the first scan step: row A
+  assert.ok(rows[3].classList.contains('scan-hi'));
+  assert.equal(lastHighlight(), '0,1,2,3', 'Unity marks the whole row');
+  await press('Space');                                     // row B
+  assert.equal(lastHighlight(), '4,5,6,7');
+  await press('Enter');                                     // open row B: its spots
+  assert.equal(lastHighlight(), '4', 'B1');
+  assert.ok(choice('Other rows'));
+  await press('Space'); await press('Space');              // B3
+  assert.equal(lastHighlight(), '6');
+  await press('Enter');
+  assert.deepEqual(calls.filter(c => c[0] === 'PlayMove').pop(), ['PlayMove', 'drop|plain|6|-1']);
+  d.window.close();
+});
+
+test('turning the tower and laying out the trays', () => {
+  const { d, w, q, calls, unity, choice, push } = page();
+  w.inkUnityReady(unity);
+  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click();
+  choice('Turn the tower').click();
+  assert.equal(q('screen-title').textContent, 'Turn the tower');
+  choice('Turn left').click();
+  assert.deepEqual(calls[calls.length - 1], ['TurnView', 'left']);
+  choice('Trays side by side').click();
+  assert.deepEqual(calls[calls.length - 1], ['SetView', 'trays']);
+  d.window.close();
+});
+
+test('reviewing a tower: a tray, then the stacks in a row', () => {
+  const { d, w, q, unity, choice, push } = page();
+  w.inkUnityReady(unity);
+  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click();
+  const s = towerState(); s.owners[5] = 1; s.states[5] = 1; push(s);
+  choice('Menu').click(); choice('Review the tower').click();
+  choice('Tray 1').click();
+  assert.equal(q('body').firstChild.textContent, 'Tray 1: yours at B2. 15 spots empty.');
+  choice('Stacks in row B').click();
+  choice('Stack B2').click();
+  assert.equal(q('body').firstChild.textContent, 'B2: yours from the bottom. 3 trays left.');
+  d.window.close();
 });

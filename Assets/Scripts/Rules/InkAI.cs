@@ -57,49 +57,80 @@ namespace InkEmber.Rules
 
         public static Move Choose(MatchState state, RivalStyle style, Random rng)
         {
-            Side me = state.Turn;
-            var moves = Order(state, state.LegalMoves());
-            if (moves.Count == 0) return null;
-            if (moves.Count == 1) return moves[0];
-            // Judging a position costs more on a bigger tower (more possible fours), so the budget
-            // shrinks with the board: about the same work, and time, on any board.
-            int baseBudget = style.Budget > 0 ? style.Budget : DefaultBudget;
-            nodes = 0; budget = (int)((long)baseBudget * 107 / Math.Max(1, state.Windows().Length)); outOfTime = false;
-            List<KeyValuePair<Move, double>> best = null;
-            int reached = 0;
-            for (int depth = 1; depth <= style.Depth; depth++)
+            var t = new Thinker(state, style, rng);
+            while (!t.Step()) { }
+            return t.Result;
+        }
+
+        // The same choice made in small steps, so a game can think across several frames (a browser gives
+        // Unity no background threads). Each Step weighs one candidate move; Step returns true when done.
+        // Choose and a Thinker run to the end make exactly the same choice.
+        public sealed class Thinker
+        {
+            readonly MatchState state;
+            readonly RivalStyle style;
+            readonly Random rng;
+            readonly Side me;
+            List<Move> moves;
+            List<KeyValuePair<Move, double>> scored, best;
+            int depth = 1, next, reached, used, limit;
+            double alpha = double.NegativeInfinity;
+            public Move Result;
+            public bool Done;
+
+            public Thinker(MatchState state, RivalStyle style, Random rng)
             {
-                var scored = new List<KeyValuePair<Move, double>>();
-                double alpha = double.NegativeInfinity;
-                foreach (var m in moves)
-                {
-                    // The window opens just below the best so far: a move cut short returns a bound
-                    // below the best, so only moves truly equal to the best can tie with it.
-                    double v = Value(state, m, style, me, depth, alpha - 1e-6);
-                    if (outOfTime) break;
-                    scored.Add(new KeyValuePair<Move, double>(m, v));
-                    if (v > alpha) alpha = v;
-                }
-                if (outOfTime) break;
+                this.state = state; this.style = style; this.rng = rng; me = state.Turn;
+                moves = Order(state, state.LegalMoves());
+                if (moves.Count <= 1) { Result = moves.Count == 1 ? moves[0] : null; Done = true; return; }
+                // Judging a position costs more on a bigger tower (more possible fours), so the budget
+                // shrinks with the board: about the same work, and time, on any board.
+                int baseBudget = style.Budget > 0 ? style.Budget : DefaultBudget;
+                limit = (int)((long)baseBudget * 107 / Math.Max(1, state.Windows().Length));
+                scored = new List<KeyValuePair<Move, double>>();
+            }
+
+            public bool Step()
+            {
+                if (Done) return true;
+                nodes = used; budget = limit; outOfTime = false;
+                // The window opens just below the best so far: a move cut short returns a bound
+                // below the best, so only moves truly equal to the best can tie with it.
+                double v = Value(state, moves[next], style, me, depth, alpha - 1e-6);
+                used = nodes;
+                if (outOfTime) return Finish();
+                scored.Add(new KeyValuePair<Move, double>(moves[next], v));
+                if (v > alpha) alpha = v;
+                if (++next < moves.Count) return false;
+                // A whole depth is done.
                 scored.Sort((a, b) => b.Value.CompareTo(a.Value));
                 best = scored; reached = depth;
-                if (scored[0].Value >= Win / 2) break;                    // a forced win: no need to look further
-                moves = scored.ConvertAll(kv => kv.Key);                    // best first next time: faster pruning
+                if (scored[0].Value >= Win / 2 || depth >= style.Depth) return Finish();   // a forced win needs no more looking
+                moves = scored.ConvertAll(kv => kv.Key);                                   // best first next time: faster pruning
+                scored = new List<KeyValuePair<Move, double>>();
+                alpha = double.NegativeInfinity; next = 0; depth++;
+                return false;
             }
-            if (best == null) return moves[0];
-            // A disclosed weakness: sometimes the second-best move, but never one that gives away or
-            // misses a line it can see (a line is worth LineValue). Its true value is searched again,
-            // since it may be a bound.
-            if (style.Mistake > 0 && best.Count > 1 && rng.NextDouble() < style.Mistake)
+
+            bool Finish()
             {
-                outOfTime = false; budget = int.MaxValue;
-                double second = Value(state, best[1].Key, style, me, reached, double.NegativeInfinity);
-                if (second > best[0].Value - LineValue / 3) return best[1].Key;
+                Done = true;
+                if (best == null) { Result = moves[0]; return true; }
+                // A disclosed weakness: sometimes the second-best move, but never one that gives away or
+                // misses a line it can see (a line is worth LineValue). Its true value is searched again,
+                // since it may be a bound.
+                if (style.Mistake > 0 && best.Count > 1 && rng.NextDouble() < style.Mistake)
+                {
+                    outOfTime = false; budget = int.MaxValue;
+                    double second = Value(state, best[1].Key, style, me, reached, double.NegativeInfinity);
+                    if (second > best[0].Value - LineValue / 3) { Result = best[1].Key; return true; }
+                }
+                // Among equal best moves, choose at random (seeded), so rivals aren't predictable.
+                int ties = 1;
+                while (ties < best.Count && Math.Abs(best[ties].Value - best[0].Value) < 1e-9) ties++;
+                Result = best[rng.Next(ties)].Key;
+                return true;
             }
-            // Among equal best moves, choose at random (seeded), so rivals aren't predictable.
-            int ties = 1;
-            while (ties < best.Count && Math.Abs(best[ties].Value - best[0].Value) < 1e-9) ties++;
-            return best[rng.Next(ties)].Key;
         }
 
         static double Value(MatchState state, Move m, RivalStyle style, Side me, int depth, double alpha)

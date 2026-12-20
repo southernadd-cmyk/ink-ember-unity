@@ -177,6 +177,49 @@ namespace InkEmber.Rules
             return col != LockedColumn;
         }
 
+        // ── Hints, for reading a tower without seeing it ─────────
+        // Spots where `side`, dropping a plain counter now, completes a four. Locks are ignored: the page
+        // says separately whether a spot is open.
+        public List<int> LineSpots(Side side)
+        {
+            var spots = new List<int>();
+            if (Ended) return spots;
+            for (int spot = 0; spot < Columns; spot++)
+            {
+                int row = Landing(spot);
+                if (row >= 0 && CompletesLine(side, Index(spot, row))) spots.Add(spot);
+            }
+            return spots;
+        }
+
+        // Spots where a counter from `side` would hand the other side a line in the space just above it.
+        public List<int> GiftSpots(Side side)
+        {
+            var spots = new List<int>();
+            if (Ended) return spots;
+            for (int spot = 0; spot < Columns; spot++)
+            {
+                int row = Landing(spot);
+                if (row < 0 || row + 1 >= Rows) continue;
+                int i = Index(spot, row);
+                Cell saved = Cells[i];
+                Cells[i] = new Cell { Owner = side, State = CellState.Live };
+                bool gift = CompletesLine(Other(side), Index(spot, row + 1));
+                Cells[i] = saved;
+                if (gift) spots.Add(spot);
+            }
+            return spots;
+        }
+
+        bool CompletesLine(Side side, int cell)
+        {
+            Cell saved = Cells[cell];
+            Cells[cell] = new Cell { Owner = side, State = CellState.Live };
+            bool yes = FindRuns(side, new[] { cell }).Count > 0;
+            Cells[cell] = saved;
+            return yes;
+        }
+
         // Spots next to a spot on the same tray (left, right, front, back), in a fixed order.
         public List<int> Neighbours(int spot)
         {

@@ -16,3 +16,8 @@ node_modules/
 RulesTests/bin/
 RulesTests/obj/
 !RulesTests/RulesTests.csproj
+
+# Made by the build script (Assets/Editor/BuildWeb.cs)
+/Assets/Generated/
+/Assets/Generated.meta
+/parked/

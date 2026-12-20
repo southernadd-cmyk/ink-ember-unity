@@ -359,6 +359,32 @@ static class Program
             }
         });
 
+        Test("hints: where each side can make a line, and where a counter would give one away", () =>
+        {
+            var s = MatchState.Tower(4, 4, 4, 2);
+            for (int x = 0; x < 3; x++) Put(s, x, 0, 0, Side.You);            // A1-A3 on tray 1: A4 makes a line
+            for (int x = 0; x < 3; x++) Put(s, x, 1, 1, Side.Rival);          // B1-B3 on tray 2, over the top of tray 1
+            for (int x = 0; x < 3; x++) Put(s, x, 1, 0, Side.You, CellState.Stone);   // stones hold them up
+            Eq(string.Join(",", s.LineSpots(Side.You)), "3", "you: A4");
+            Eq(s.LineSpots(Side.Rival).Count, 0, "rival: B4 tray 2 has nothing under it yet");
+            Eq(string.Join(",", s.GiftSpots(Side.You)), "7", "B4 for you would let the rival score above it");
+        });
+        Test("thinking in steps chooses exactly what Choose does", () =>
+        {
+            for (int g = 0; g < 30; g++)
+            {
+                var s = g % 2 == 0 ? MatchState.New(null, null) : MatchState.New(null, null, Side.You, 4, 4, 2, 1, 4);
+                var rng = new Random(g);
+                for (int k = 0; k < 6 + g % 7; k++) { var all = s.LegalMoves(); s.Apply(all[rng.Next(all.Count)]); if (s.Ended) break; }
+                if (s.Ended) continue;
+                var a = InkAI.Choose(s, RivalStyle.Chef, new Random(5));
+                var t = new InkAI.Thinker(s, RivalStyle.Chef, new Random(5));
+                int steps = 0;
+                while (!t.Step()) steps++;
+                Eq(t.Result.ToString(), a.ToString(), "game " + g);
+            }
+        });
+
         Console.WriteLine("Changes for the renderer");
         Test("a double line: placed, then two lines turned to stone, then the end", () =>
         {
