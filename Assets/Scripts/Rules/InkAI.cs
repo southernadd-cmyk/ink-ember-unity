@@ -15,6 +15,7 @@ namespace InkEmber.Rules
         public int Depth = 3;
         public double Attack = 1, Defend = 1, Parity = 1;
         public double Mistake;                   // chance of choosing its second-best move
+        public int Budget;                       // positions per move; 0 for InkAI.DefaultBudget
         public Dictionary<Chip, int> Kit = new Dictionary<Chip, int>();
         public int Seals;
 
@@ -38,7 +39,21 @@ namespace InkEmber.Rules
     public static class InkAI
     {
         const double Win = 1e7, LineValue = 5000;
-        static readonly int[] Centre = { 3, 2, 4, 1, 5, 0, 6, 7, 8 };
+        // Spots nearer the centre of the board or tower come first: they are usually better, and trying
+        // them first makes the search prune more.
+        static int CentreRank(MatchState s, int spot)
+        {
+            if (spot < 0) return 0;
+            int x = spot % s.Width, y = spot / s.Width;
+            return Math.Abs(2 * x - (s.Width - 1)) + Math.Abs(2 * y - (s.Depth - 1));
+        }
+
+        // Thinking budget: positions a rival may look at for one move (on the flat 7×8 board; scaled for others). It searches one move deeper at a
+        // time and plays from the deepest search it finished, so a big tower never makes it slow. Counted
+        // in positions rather than time, so it behaves the same on every machine and in tests.
+        public const int DefaultBudget = 60000;
+        static int nodes, budget;
+        static bool outOfTime;
 
         public static Move Choose(MatchState state, RivalStyle style, Random rng)
         {
@@ -46,48 +61,65 @@ namespace InkEmber.Rules
             var moves = Order(state, state.LegalMoves());
             if (moves.Count == 0) return null;
             if (moves.Count == 1) return moves[0];
-            var scored = new List<KeyValuePair<Move, double>>();
-            double alpha = double.NegativeInfinity;
-            foreach (var m in moves)
+            // Judging a position costs more on a bigger tower (more possible fours), so the budget
+            // shrinks with the board: about the same work, and time, on any board.
+            int baseBudget = style.Budget > 0 ? style.Budget : DefaultBudget;
+            nodes = 0; budget = (int)((long)baseBudget * 107 / Math.Max(1, state.Windows().Length)); outOfTime = false;
+            List<KeyValuePair<Move, double>> best = null;
+            int reached = 0;
+            for (int depth = 1; depth <= style.Depth; depth++)
             {
-                // The window opens just below the best so far: a move cut short returns a bound
-                // below the best, so only moves truly equal to the best can tie with it.
-                double v = Value(state, m, style, me, alpha - 1e-6);
-                scored.Add(new KeyValuePair<Move, double>(m, v));
-                if (v > alpha) alpha = v;
+                var scored = new List<KeyValuePair<Move, double>>();
+                double alpha = double.NegativeInfinity;
+                foreach (var m in moves)
+                {
+                    // The window opens just below the best so far: a move cut short returns a bound
+                    // below the best, so only moves truly equal to the best can tie with it.
+                    double v = Value(state, m, style, me, depth, alpha - 1e-6);
+                    if (outOfTime) break;
+                    scored.Add(new KeyValuePair<Move, double>(m, v));
+                    if (v > alpha) alpha = v;
+                }
+                if (outOfTime) break;
+                scored.Sort((a, b) => b.Value.CompareTo(a.Value));
+                best = scored; reached = depth;
+                if (scored[0].Value >= Win / 2) break;                    // a forced win: no need to look further
+                moves = scored.ConvertAll(kv => kv.Key);                    // best first next time: faster pruning
             }
-            scored.Sort((a, b) => b.Value.CompareTo(a.Value));
+            if (best == null) return moves[0];
             // A disclosed weakness: sometimes the second-best move, but never one that gives away or
             // misses a line it can see (a line is worth LineValue). Its true value is searched again,
             // since it may be a bound.
-            if (style.Mistake > 0 && scored.Count > 1 && rng.NextDouble() < style.Mistake)
+            if (style.Mistake > 0 && best.Count > 1 && rng.NextDouble() < style.Mistake)
             {
-                double second = Value(state, scored[1].Key, style, me, double.NegativeInfinity);
-                if (second > scored[0].Value - LineValue / 3) return scored[1].Key;
+                outOfTime = false; budget = int.MaxValue;
+                double second = Value(state, best[1].Key, style, me, reached, double.NegativeInfinity);
+                if (second > best[0].Value - LineValue / 3) return best[1].Key;
             }
             // Among equal best moves, choose at random (seeded), so rivals aren't predictable.
             int ties = 1;
-            while (ties < scored.Count && Math.Abs(scored[ties].Value - scored[0].Value) < 1e-9) ties++;
-            return scored[rng.Next(ties)].Key;
+            while (ties < best.Count && Math.Abs(best[ties].Value - best[0].Value) < 1e-9) ties++;
+            return best[rng.Next(ties)].Key;
         }
 
-        static double Value(MatchState state, Move m, RivalStyle style, Side me, double alpha)
+        static double Value(MatchState state, Move m, RivalStyle style, Side me, int depth, double alpha)
         {
             var next = state.Clone();
+            next.Quiet = true;
             next.Apply(m, false);
-            return Search(next, style, me, style.Depth - 1, alpha, double.PositiveInfinity, false);
+            return Search(next, style, me, depth - 1, alpha, double.PositiveInfinity, false);
         }
 
         // Inner nodes consider plain drops and line choices only (chips at the root), which keeps
         // the search small enough for a browser.
         static double Search(MatchState s, RivalStyle style, Side me, int depth, double alpha, double beta, bool root)
         {
+            if (++nodes > budget) { outOfTime = true; return 0; }
+            if (outOfTime) return 0;
             if (s.Ended) return s.Winner == me ? Win + depth : s.Winner == Side.None ? 0 : -Win - depth;
             if (depth <= 0) return Evaluate(s, me, style);
-            var moves = s.LegalMoves();
-            var inner = new List<Move>();
-            foreach (var m in moves) if (m.Kind == MoveKind.ChooseLine || (m.Kind == MoveKind.Drop && m.Chip == Chip.Plain)) inner.Add(m);
-            if (inner.Count == 0) inner = moves;
+            var inner = s.PlainMoves();
+            if (inner.Count == 0) inner = s.LegalMoves();
             inner = Order(s, inner);
             bool max = s.Turn == me;
             double best = max ? double.NegativeInfinity : double.PositiveInfinity;
@@ -110,7 +142,7 @@ namespace InkEmber.Rules
             {
                 int pa = a.Chip == Chip.Plain ? 0 : 1, pb = b.Chip == Chip.Plain ? 0 : 1;
                 if (pa != pb) return pa - pb;
-                return Array.IndexOf(Centre, Math.Max(0, a.Column)).CompareTo(Array.IndexOf(Centre, Math.Max(0, b.Column)));
+                return CentreRank(s, a.Column).CompareTo(CentreRank(s, b.Column));
             });
             return list;
         }
@@ -121,31 +153,27 @@ namespace InkEmber.Rules
         {
             Side them = MatchState.Other(me);
             double v = (s.Score[(int)me] - s.Score[(int)them]) * LineValue;
-            int[,] dirs = { { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, -1 } };
-            for (int r = 0; r < s.Rows; r++)
-                for (int c = 0; c < s.Columns; c++)
-                    for (int d = 0; d < 4; d++)
+            foreach (int[] window in s.Windows())
+            {
+                int mine = 0, theirs = 0, emptyRow = -1; bool dead = false;
+                foreach (int i in window)
+                {
+                    var cell = s.Cells[i];
+                    switch (cell.State)
                     {
-                        int ec = c + 3 * dirs[d, 0], er = r + 3 * dirs[d, 1];
-                        if (ec < 0 || ec >= s.Columns || er < 0 || er >= s.Rows) continue;
-                        int mine = 0, theirs = 0, emptyRow = -1; bool dead = false;
-                        for (int k = 0; k < 4 && !dead; k++)
-                        {
-                            var cell = s.At(c + k * dirs[d, 0], r + k * dirs[d, 1]);
-                            switch (cell.State)
-                            {
-                                case CellState.Stone: case CellState.Wall: dead = true; break;
-                                case CellState.Live: case CellState.Steaming:
-                                    if (cell.Owner == me) mine++; else theirs++; break;
-                                default: emptyRow = r + k * dirs[d, 1]; break;
-                            }
-                        }
-                        if (dead || (mine > 0 && theirs > 0)) continue;
-                        if (mine == 3) v += style.Attack * (60 + Parity(s, me, emptyRow) * 40 * style.Parity);
-                        else if (mine == 2) v += style.Attack * 6;
-                        if (theirs == 3) v -= style.Defend * (70 + Parity(s, them, emptyRow) * 45 * style.Parity);
-                        else if (theirs == 2) v -= style.Defend * 6;
+                        case CellState.Stone: case CellState.Wall: dead = true; break;
+                        case CellState.Live: case CellState.Steaming:
+                            if (cell.Owner == me) mine++; else theirs++; break;
+                        default: emptyRow = i / s.Columns; break;
                     }
+                    if (dead) break;
+                }
+                if (dead || (mine > 0 && theirs > 0)) continue;
+                if (mine == 3) v += style.Attack * (60 + Parity(s, me, emptyRow) * 40 * style.Parity);
+                else if (mine == 2) v += style.Attack * 6;
+                if (theirs == 3) v -= style.Defend * (70 + Parity(s, them, emptyRow) * 45 * style.Parity);
+                else if (theirs == 2) v -= style.Defend * 6;
+            }
             for (int k = 1; k < 8; k++) v += 4 * (s.Charges[(int)me][k] - s.Charges[(int)them][k]);
             v += 6 * (s.Seals[(int)me] - s.Seals[(int)them]);
             return v;

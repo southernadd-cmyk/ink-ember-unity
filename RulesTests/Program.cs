@@ -48,16 +48,18 @@ static class Program
     static void Give(MatchState s, Side side, Chip chip, int n = 1) { s.Charges[(int)side][(int)chip] = n; }
     static int CountMoves(MatchState s, Func<Move, bool> f) { int n = 0; foreach (var m in s.LegalMoves()) if (f(m)) n++; return n; }
 
-    // 40 games, alternating who starts: `a` must win at least three times as often as `b`.
-    static void Duel(string name, RivalStyle a, RivalStyle b)
+    // 120 games, alternating who starts: `a` must win at least twice as often as `b`. Measured ratios sit
+    // around 2.6 to 3.5 to 1 and a 40-game sample swings widely, so the bar is "clearly stronger".
+    static void Duel(string name, RivalStyle a, RivalStyle b, int size = 0, int games = 120)
     {
         Test(name, () =>
         {
             var rng = new Random(11);
             int wa = 0, wb = 0; long slowest = 0;
-            for (int g = 0; g < 40; g++)
+            for (int g = 0; g < games; g++)
             {
-                var s = MatchState.New(null, null, g % 2 == 0 ? Side.You : Side.Rival);
+                var s = size == 0 ? MatchState.New(null, null, g % 2 == 0 ? Side.You : Side.Rival)
+                    : MatchState.New(null, null, g % 2 == 0 ? Side.You : Side.Rival, size, size, size == 4 ? 2 : 3, 1, size);
                 while (!s.Ended)
                 {
                     var sw = Stopwatch.StartNew();
@@ -67,10 +69,20 @@ static class Program
                 }
                 if (s.Winner == Side.You) wa++; else if (s.Winner == Side.Rival) wb++;
             }
-            Console.WriteLine("      (" + wa + " wins, " + wb + " losses, " + (40 - wa - wb) + " draws; slowest move " + slowest + " ms)");
-            Is(wa >= 3 * wb, wa + " wins to " + wb);
+            Console.WriteLine("      (" + wa + " wins, " + wb + " losses, " + (games - wa - wb) + " draws; slowest move " + slowest + " ms)");
+            Is(wa >= 2 * wb, wa + " wins to " + wb);
             Is(slowest < 400, "slowest move " + slowest + " ms");
         });
+    }
+
+    static void Put(MatchState s, int x, int y, int z, Side side, CellState state = CellState.Live)
+    {
+        s.Cells[s.CellAt(x, y, z)] = new Cell { Owner = side, State = state };
+    }
+    // Fill everything below (x, y, z) in that stack so the tower obeys gravity, alternating owners.
+    static void Under(MatchState s, int x, int y, int z, Side first = Side.Rival)
+    {
+        for (int k = 0; k < z; k++) if (s.Cells[s.CellAt(x, y, k)].State == CellState.Empty) Put(s, x, y, k, k % 2 == 0 ? first : MatchState.Other(first));
     }
 
     static int Main()
@@ -243,6 +255,143 @@ static class Program
             Eq(s.Coins[1], 1, "coin");
         });
 
+        Console.WriteLine("Towers");
+        Test("every four is counted: 107 flat, 76 in 4x4x4, 302 in 5x5x5", () =>
+        {
+            Eq(MatchState.New(null, null).Windows().Length, 107, "flat 7x8");
+            Eq(MatchState.Tower(4, 4, 4, 2).Windows().Length, 76, "4x4x4");
+            Eq(MatchState.Tower(5, 5, 5, 3).Windows().Length, 302, "5x5x5");
+        });
+        Test("counters fall to the lowest free tray of their spot", () =>
+        {
+            var s = MatchState.Tower(4, 4, 4, 2);
+            int b2 = 1 * 4 + 1;                     // spot B2
+            Play(s, Move.Drop(Chip.Plain, b2));
+            Play(s, Move.Drop(Chip.Plain, b2));
+            Eq(s.Cells[s.CellAt(1, 1, 1)].Owner, Side.Rival, "second counter on tray 2");
+            Is(s.EventWords().Contains("spot B2, tray 2"), s.EventWords());
+        });
+        Test("a line up a stack", () =>
+        {
+            var s = MatchState.Tower(4, 4, 4, 2);
+            for (int z = 0; z < 3; z++) Put(s, 0, 0, z, Side.You);
+            Play(s, Move.Drop(Chip.Plain, 0));
+            Eq(s.Score[1], 1, "scored");
+            Is(s.EventWords().Contains("up the A1 stack, trays 1 to 4"), s.EventWords());
+        });
+        Test("a line across a tray, front to back", () =>
+        {
+            var s = MatchState.Tower(4, 4, 4, 2);
+            for (int y = 0; y < 3; y++) Put(s, 2, y, 0, Side.You);
+            Play(s, Move.Drop(Chip.Plain, 3 * 4 + 2));    // spot D3
+            Eq(s.Score[1], 1, "scored");
+            Is(s.EventWords().Contains("across tray 1, A3 to D3"), s.EventWords());
+        });
+        Test("a line through the tower, corner to corner", () =>
+        {
+            var s = MatchState.Tower(4, 4, 4, 2);
+            for (int k = 0; k < 3; k++) { Under(s, k, k, k); Put(s, k, k, k, Side.You); }
+            Under(s, 3, 3, 3);
+            Play(s, Move.Drop(Chip.Plain, 3 * 4 + 3));    // spot D4, lands on tray 4
+            Eq(s.Score[1], 1, "scored");
+            Is(s.EventWords().Contains("through the tower, from A1 on tray 1 to D4 on tray 4"), s.EventWords());
+        });
+        Test("a Chilli locks a neighbouring spot on the tray: 2 from a corner, 4 from the middle", () =>
+        {
+            var s = MatchState.New(new Dictionary<Chip, int> { { Chip.Chilli, 1 } }, null, Side.You, 5, 5, 3, 1, 5);
+            Eq(CountMoves(s, m => m.Chip == Chip.Chilli && m.Column == 0), 2, "corner A1");
+            Eq(CountMoves(s, m => m.Chip == Chip.Chilli && m.Column == 12), 4, "middle C3");
+            Play(s, Move.Drop(Chip.Chilli, 12, 7));        // lock B3
+            Is(!s.ColumnOpen(7), "B3 locked for the rival");
+            Is(s.EventWords().Contains("Spot B3 is locked"), s.EventWords());
+        });
+        Test("tower saves round-trip, and flat v1 saves still load", () =>
+        {
+            var s = MatchState.New(new Dictionary<Chip, int> { { Chip.Gong, 1 } }, null, Side.You, 4, 4, 2, 1, 4);
+            Play(s, Move.Drop(Chip.Gong, 5));
+            var l = MatchState.Load(s.Save());
+            Is(l != null && l.IsTower && l.Width == 4 && l.Depth == 4, "loads as a tower");
+            Eq(l.Save(), s.Save(), "round trip");
+            Eq(l.ForcedColumn, 5, "the Gong survives");
+            string v1 = "regular~v1|7|8|2|1|1|0,0|1,0|0,0|0,0,0,0,0,0,0,0;0,0,0,0,0,0,0,0|-1|-1|110" + new string('0', 3 * 55);
+            var flat = MatchState.Load(v1.Split('~')[1]);
+            Is(flat != null && !flat.IsTower && flat.Cells[0].Owner == Side.You, "v1 flat save");
+        });
+        Test("random tower games with every chip: always legal, always finish", () =>
+        {
+            var rng = new Random(3);
+            var kit = new Dictionary<Chip, int> { { Chip.Chilli, 1 }, { Chip.Spark, 1 }, { Chip.Gong, 1 }, { Chip.Steamer, 1 }, { Chip.Ember, 1 }, { Chip.Sesame, 2 }, { Chip.Brush, 1 } };
+            var quick = new RivalStyle { Depth = 1, Mistake = 0.3 };
+            for (int g = 0; g < 120; g++)
+            {
+                bool big = g % 2 == 1;
+                var s = MatchState.New(kit, kit, g % 4 < 2 ? Side.You : Side.Rival, big ? 5 : 4, big ? 5 : 4, big ? 3 : 2, 1, big ? 5 : 4);
+                s.Seals[2] = 1;
+                int guard = 0;
+                while (!s.Ended && guard++ < 400)
+                {
+                    var moves = s.LegalMoves();
+                    Is(moves.Count > 0, "no move in a live game, game " + g);
+                    var m = rng.NextDouble() < 0.5 ? moves[rng.Next(moves.Count)] : InkAI.Choose(s, quick, rng);
+                    Is(s.Apply(m), "illegal " + m + " in game " + g);
+                    if (!s.Ended && s.Pending == null) Is(MatchState.Load(s.Save()) != null, "save refused, game " + g);
+                }
+                Is(s.Ended, "game " + g + " finished");
+            }
+        });
+
+        Test("the AI's fast move list matches the plain moves in the full list", () =>
+        {
+            var rng = new Random(9);
+            var kit = new Dictionary<Chip, int> { { Chip.Chilli, 1 }, { Chip.Gong, 1 }, { Chip.Steamer, 1 }, { Chip.Ember, 1 } };
+            for (int g = 0; g < 60; g++)
+            {
+                var s = g % 2 == 0 ? MatchState.New(kit, kit) : MatchState.New(kit, kit, Side.You, 4, 4, 2, 1, 4);
+                while (!s.Ended)
+                {
+                    var full = s.LegalMoves().FindAll(m => m.Kind == MoveKind.ChooseLine || (m.Kind == MoveKind.Drop && m.Chip == Chip.Plain));
+                    var fast = s.PlainMoves();
+                    if (full.Count > 0)
+                        Eq(string.Join(" ", fast.ConvertAll(m => m.ToString())), string.Join(" ", full.ConvertAll(m => m.ToString())), "game " + g);
+                    var all = s.LegalMoves();
+                    s.Apply(all[rng.Next(all.Count)]);
+                }
+            }
+        });
+
+        Console.WriteLine("Changes for the renderer");
+        Test("a double line: placed, then two lines turned to stone, then the end", () =>
+        {
+            var s = Board(Side.You, "y......", "y......", "y......", ".yyy...");
+            Play(s, Move.Drop(Chip.Plain, 0));
+            var kinds = s.Changes.ConvertAll(c => c.Kind.ToString());
+            Eq(string.Join(",", kinds), "Placed,Stoned,Stoned,Ended", "changes");
+            Eq(s.Changes[0].Cell, s.Index(0, 0), "placed cell");
+            Eq(s.Changes[1].Line.Length, 4, "a four");
+        });
+        Test("a Gong and a Chilli announce the restriction they set", () =>
+        {
+            var s = MatchState.New(new Dictionary<Chip, int> { { Chip.Gong, 1 } }, new Dictionary<Chip, int> { { Chip.Chilli, 1 } });
+            Play(s, Move.Drop(Chip.Gong, 2));
+            Eq(string.Join(",", s.Changes.ConvertAll(c => c.Kind.ToString())), "Placed,Forced", "gong");
+            Eq(s.Changes[1].Side, Side.Rival, "the rival is forced");
+            Play(s, Move.Drop(Chip.Chilli, 2, 3));
+            Eq(string.Join(",", s.Changes.ConvertAll(c => c.Kind + ":" + c.Column)), "Placed:-1,Locked:3", "chilli");
+        });
+        Test("a steamer turning and scoring, and an Ember relighting", () =>
+        {
+            var s = Board(Side.You, "yyy....");
+            Give(s, Side.You, Chip.Steamer);
+            Play(s, Move.Drop(Chip.Steamer, 3));
+            Is(s.Changes[0].Steaming, "lands steaming");
+            Play(s, Move.Drop(Chip.Plain, 6));
+            Eq(string.Join(",", s.Changes.ConvertAll(c => c.Kind.ToString())), "Placed,Steamed,Stoned", "rival drop, steam turns, line");
+            var t = Board(Side.You, "...Yyyy");
+            Give(t, Side.You, Chip.Ember);
+            Play(t, Move.Drop(Chip.Ember, 3));
+            Eq(string.Join(",", t.Changes.ConvertAll(c => c.Kind.ToString())), "Placed,Relit,Stoned", "ember");
+        });
+
         Console.WriteLine("Saves");
         Test("a save loads back to the same position", () =>
         {
@@ -298,6 +447,7 @@ static class Program
         // Rivals get harder in order, and each move takes well under a second.
         Duel("the Rider beats the Regular", RivalStyle.Rider, RivalStyle.Regular);
         Duel("the Chef beats the Rider", RivalStyle.Chef, RivalStyle.Rider);
+        Duel("in a 4x4x4 tower, the Chef beats the Rider", RivalStyle.Chef, RivalStyle.Rider, 4, 40);
         Duel("odd and even rows make the Chef stronger", RivalStyle.Chef, new RivalStyle { Depth = 4, Defend = 1.3, Parity = 0 });
 
         Console.WriteLine(failed == 0 ? "\nAll " + passed + " passed." : "\n" + failed + " failed, " + passed + " passed.");

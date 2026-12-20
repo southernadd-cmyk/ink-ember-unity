@@ -73,7 +73,7 @@
     return s.save ? { v: 2, save: s.save, rivalName: s.rivalName || 'the rival', playerScore: s.playerScore, rivalScore: s.rivalScore } : null;
   }
   function validSave(m) {
-    return !!m && m.v === 2 && typeof m.save === 'string' && /^[a-z]+~v1\|/.test(m.save) && m.save.length < 1000 &&
+    return !!m && m.v === 2 && typeof m.save === 'string' && /^[a-z]+~v[12]\|/.test(m.save) && m.save.length < 1000 &&
       isInt(m.playerScore, 0, TARGET - 1) && isInt(m.rivalScore, 0, TARGET - 1) && typeof m.rivalName === 'string';
   }
 

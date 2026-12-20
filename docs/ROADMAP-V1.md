@@ -10,6 +10,14 @@ v0.1 is what's live now (December 2026). It has:
 This document sets the bar for v1 and the order of work to get there. It builds on
 [IMPROVEMENT-PLAN.md](IMPROVEMENT-PLAN.md) (design) and [MARKET-SCAN.md](MARKET-SCAN.md) (where the gap is).
 
+## Direction: the 3D steamer tower (decided December 2026)
+
+Ink & Ember is played in 3D: a tower of bamboo steamer baskets. Counters drop into the lowest free
+basket at a spot. Scored fours set to stone and stay, blocking lines in three directions. The tower grows
+through a run: 4×4×4 (first to 2 lines) on early evenings, 5×5×5 (first to 3) for the Night Market final.
+Nobody has made a 3D Connect Four roguelite, and the stone rule plays well in 3D. The evidence is in
+[3D-STUDY.md](3D-STUDY.md). The flat 7×8 board stays in the engine as a one-tray tutorial.
+
 ## What "AAA quality" means here
 
 AAA normally means the budget and team of a large studio. We can't match a large studio's content volume, and we
@@ -76,7 +84,15 @@ Each one ends with a playable build at the Pages address and a check against the
 
 **v0.2: Foundations (technical).**
 - The fast loop: `tuning.json`, art and audio loaded at run time, the one-minute deploy path, the tuning panel.
-- Replace IMGUI with URP 2D sprites, plus a board scene that scales to any window.
+- The rules engine plays towers: spots, 13 line directions, tray-aware words, v2 saves. **(Done.)**
+- Replace IMGUI with a 3D tower scene: an ink-wash look, a camera that turns in fixed quarter steps,
+  and a "trays side by side" view. The scene scales to any window. (The 2D sprite renderer started for
+  the flat board is kept only for its parts: tuning, art loaded at run time, the event-driven animation.)
+- The rival thinks over several frames (browsers give Unity no background threads). On 5×5×5 the Chef
+  averages 82 ms a move in .NET, with the slowest at about 0.5 s: run in one frame in the browser, that
+  would freeze the animation.
+- Switch play for towers: choose a tray row, then a spot (A–E, then 1–5). Speech tools: read a stack,
+  read a tray, "where can I make a line?", "what must I block?".
 - The engine emits events (dropped, landed, line, stoned, steamed, locked) and animations play them.
 - Compression on, and a performance budget measured in CI.
 - Versioned saves.
@@ -84,12 +100,12 @@ Each one ends with a playable build at the Pages address and a check against the
 - Placeholder art still allowed, but in the final shapes and sizes.
 
 **v0.3: One evening at final quality (the quality gate).**
-- One board (Courtyard), three rivals, six chips, final art and audio for exactly that slice, every animation, full accessibility, and the tone settled.
+- The 4×4×4 tower, three rivals, six chips, final art and audio for exactly that slice, every animation, full accessibility, and the tone settled.
 - External playtests: switch users, screen-reader users, and strategy players.
 - **This milestone proves AAA finish on a small scope before any content is scaled up.** If it doesn't feel AAA here, more content won't fix it.
 
 **v0.4: The run.**
-- Three evenings plus the Night Market final.
+- Three evenings plus the Night Market final; the tower grows from 4×4×4 to 5×5×5. The tray-turn chip (a lazy Susan).
 - Between matches: choose the next customer, cook a recipe (chip upgrades), take on a challenge.
 - Six rivals, six boards, about 20 chips, recipes.
 - Meta-progression: the shop grows, new recipes and customers unlock.

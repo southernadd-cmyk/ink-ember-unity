@@ -62,6 +62,19 @@ namespace InkEmber.Rules
         public Chip Chip;
     }
 
+    // What the last move changed on the board, in order, so the renderer can animate exactly that.
+    public enum ChangeKind { Placed, Relit, Stoned, Steamed, Locked, Forced, Sealed, Ended }
+    public sealed class Change
+    {
+        public ChangeKind Kind;
+        public int Cell = -1;          // Placed, Relit, Steamed
+        public int Column = -1;        // Locked, Forced, Sealed
+        public Side Side;              // who placed, scored, sealed; Locked/Forced: who is restricted; Ended: the winner
+        public Chip Chip;              // Placed
+        public bool Steaming;          // Placed: landed steaming
+        public int[] Line;             // Stoned: the four cells
+    }
+
     public sealed class Move
     {
         public MoveKind Kind;
@@ -84,7 +97,11 @@ namespace InkEmber.Rules
 
     public sealed class MatchState
     {
-        public readonly int Columns, Rows, Target;
+        // The board is a tower: Width × Depth spots, each Rows cells tall. A cell's index is
+        // row * Columns + spot, with spot = y * Width + x and row 0 at the bottom. The flat board is a
+        // tower one spot deep (7 × 1 × 8), so "column" and "spot" are the same thing there.
+        public readonly int Columns, Rows, Target, Width, Depth;
+        public bool IsTower { get { return Depth > 1; } }
         public Cell[] Cells;
         public Side Turn, First;
         public int[] Score = new int[3], Seals = new int[3], Coins = new int[3];
@@ -99,18 +116,24 @@ namespace InkEmber.Rules
         public int LastColumn = -1, LastRow = -1;
         public Side LastSide;
         public List<string> Events = new List<string>();      // what the last move did, in words
+        public List<Change> Changes = new List<Change>();     // ...and as changes to animate
+        public bool Quiet;          // the AI's practice copies: skip the words and changes, which it never reads
 
-        public MatchState(int columns = 7, int rows = 8, int target = 2)
+        public MatchState(int columns = 7, int rows = 8, int target = 2) : this(columns, 1, rows, target, true) { }
+
+        // A tower: width × depth spots, height cells tall.
+        public MatchState(int width, int depth, int height, int target, bool _)
         {
-            Columns = columns; Rows = rows; Target = target;
-            Cells = new Cell[columns * rows];
+            Width = width; Depth = depth; Columns = width * depth; Rows = height; Target = target;
+            Cells = new Cell[Columns * Rows];
             Turn = First = Side.You;
         }
+        public static MatchState Tower(int width, int depth, int height, int target) { return new MatchState(width, depth, height, target, true); }
 
         public static MatchState New(IDictionary<Chip, int> yourKit, IDictionary<Chip, int> rivalKit, Side first = Side.You,
-            int columns = 7, int rows = 8, int target = 2, int seals = 1)
+            int columns = 7, int rows = 8, int target = 2, int seals = 1, int depth = 1)
         {
-            var s = new MatchState(columns, rows, target) { Turn = first, First = first };
+            var s = new MatchState(columns, depth, rows, target, true) { Turn = first, First = first };
             if (yourKit != null) foreach (var kv in yourKit) s.Charges[1][(int)kv.Key] = kv.Value;
             if (rivalKit != null) foreach (var kv in rivalKit) s.Charges[2][(int)kv.Key] = kv.Value;
             s.Seals[1] = seals;
@@ -119,9 +142,9 @@ namespace InkEmber.Rules
 
         public MatchState Clone()
         {
-            var c = new MatchState(Columns, Rows, Target)
+            var c = new MatchState(Width, Depth, Rows, Target, true)
             {
-                Cells = (Cell[])Cells.Clone(), Turn = Turn, First = First, Ended = Ended, Winner = Winner,
+                Cells = (Cell[])Cells.Clone(), Turn = Turn, First = First, Ended = Ended, Winner = Winner, Quiet = Quiet,
                 LockedColumn = LockedColumn, ForcedColumn = ForcedColumn, PendingSide = PendingSide,
                 LastColumn = LastColumn, LastRow = LastRow, LastSide = LastSide,
                 Score = (int[])Score.Clone(), Seals = (int[])Seals.Clone(), Coins = (int[])Coins.Clone(),
@@ -152,6 +175,18 @@ namespace InkEmber.Rules
             if (col < 0 || col >= Columns || Landing(col) < 0) return false;
             if (ForcedColumn >= 0 && Landing(ForcedColumn) >= 0) return col == ForcedColumn;
             return col != LockedColumn;
+        }
+
+        // Spots next to a spot on the same tray (left, right, front, back), in a fixed order.
+        public List<int> Neighbours(int spot)
+        {
+            int x = spot % Width, y = spot / Width;
+            var n = new List<int>();
+            if (x > 0) n.Add(spot - 1);
+            if (x + 1 < Width) n.Add(spot + 1);
+            if (y > 0) n.Add(spot - Width);
+            if (y + 1 < Depth) n.Add(spot + Width);
+            return n;
         }
 
         public bool HasCharge(Side side, Chip chip) { return chip == Chip.Plain || Charges[(int)side][(int)chip] > 0; }
@@ -187,8 +222,8 @@ namespace InkEmber.Rules
                     switch (info.Chip)
                     {
                         case Chip.Chilli:
-                            foreach (int t in new[] { col - 1, col + 1 })
-                                if (t >= 0 && t < Columns && Landing(t) >= 0 && LeavesOpponentAMove(t, col)) moves.Add(Move.Drop(Chip.Chilli, col, t));
+                            foreach (int t in Neighbours(col))
+                                if (Landing(t) >= 0 && LeavesOpponentAMove(t, col)) moves.Add(Move.Drop(Chip.Chilli, col, t));
                             break;
                         case Chip.Spark:
                             if (row + 1 < Rows && LeavesOpponentAMove(col, col)) moves.Add(Move.Drop(Chip.Spark, col));
@@ -222,6 +257,19 @@ namespace InkEmber.Rules
             return moves;
         }
 
+        // Plain drops and line choices only: what the AI considers below the first move. The same as
+        // filtering LegalMoves(), without working out every chip (the Gong check copies the board).
+        public List<Move> PlainMoves()
+        {
+            var moves = new List<Move>();
+            if (Ended) return moves;
+            if (Pending != null) { for (int i = 0; i < Pending.Options.Count; i++) moves.Add(Move.Choose(i)); return moves; }
+            for (int spot = 0; spot < Columns; spot++) if (ColumnOpen(spot)) moves.Add(Move.Drop(Chip.Plain, spot));
+            if (moves.Count == 0 && !Full())
+                for (int spot = 0; spot < Columns; spot++) if (Landing(spot) >= 0) moves.Add(Move.Drop(Chip.Plain, spot));
+            return moves;
+        }
+
         // Gong can't be used to force the opponent into handing you a line in the cell above.
         bool GongGivesFreeLine(int col)
         {
@@ -247,6 +295,7 @@ namespace InkEmber.Rules
         {
             if (check && !IsLegal(m)) return false;
             Events.Clear();
+            Changes.Clear();
             Side me = Turn, them = Other(Turn);
             if (m.Kind == MoveKind.ChooseLine)
             {
@@ -262,7 +311,8 @@ namespace InkEmber.Rules
             {
                 Seals[(int)me]--;
                 nextLock = m.Column;
-                Events.Add(Name(me) + " sealed a stone in column " + (m.Column + 1) + ": column " + (m.Column + 1) + " is locked for " + NextTurn(them) + ".");
+                if (!Quiet) Changes.Add(new Change { Kind = ChangeKind.Sealed, Column = m.Column, Side = me });
+                if (!Quiet) Events.Add(Name(me) + " sealed a stone in " + SpotName(m.Column) + ": it is locked for " + NextTurn(them) + ".");
                 EndTurn(me, nextLock, -1);
                 return true;
             }
@@ -272,13 +322,15 @@ namespace InkEmber.Rules
             if (m.Chip == Chip.Steamer)
             {
                 Cells[Index(m.Column, row)] = new Cell { Owner = me, State = CellState.Steaming, Chip = Chip.Steamer };
-                Events.Add(Name(me) + " dropped a steaming counter in column " + (m.Column + 1) + ", row " + (row + 1) + ". It turns into " + Possessive(me) + " after " + NextTurn(them) + ".");
+                if (!Quiet) Changes.Add(new Change { Kind = ChangeKind.Placed, Cell = Index(m.Column, row), Side = me, Chip = Chip.Steamer, Steaming = true });
+                if (!Quiet) Events.Add(Name(me) + " dropped a steaming counter in " + CellName(Index(m.Column, row)) + ". It turns into " + Possessive(me) + " after " + NextTurn(them) + ".");
             }
             else
             {
                 Cells[Index(m.Column, row)] = new Cell { Owner = me, State = CellState.Live, Chip = m.Chip };
                 newCells.Add(Index(m.Column, row));
-                Events.Add(Name(me) + " placed " + (m.Chip == Chip.Plain ? "a counter" : "a " + Chips.Get(m.Chip).Name + " counter") + " in column " + (m.Column + 1) + ", row " + (row + 1) + ".");
+                if (!Quiet) Changes.Add(new Change { Kind = ChangeKind.Placed, Cell = Index(m.Column, row), Side = me, Chip = m.Chip });
+                if (!Quiet) Events.Add(Name(me) + " placed " + (m.Chip == Chip.Plain ? "a counter" : "a " + Chips.Get(m.Chip).Name + " counter") + " in " + CellName(Index(m.Column, row)) + ".");
             }
             LastColumn = m.Column; LastRow = row; LastSide = me;
             switch (m.Chip)
@@ -287,19 +339,20 @@ namespace InkEmber.Rules
                     int below = Index(m.Column, row - 1);
                     Cells[below].State = CellState.Live;
                     newCells.Add(below);
-                    Events.Add("The stone under it comes back to life.");
+                    if (!Quiet) Changes.Add(new Change { Kind = ChangeKind.Relit, Cell = below, Side = me });
+                    if (!Quiet) Events.Add("The stone under it comes back to life.");
                     break;
                 case Chip.Chilli:
                     nextLock = m.Target;
-                    Events.Add("Column " + (m.Target + 1) + " is locked for " + NextTurn(them) + ".");
+                    if (!Quiet) Events.Add(Cap(SpotName(m.Target)) + " is locked for " + NextTurn(them) + ".");
                     break;
                 case Chip.Spark:
                     nextLock = m.Column;
-                    Events.Add("Column " + (m.Column + 1) + " is locked for " + NextTurn(them) + ".");
+                    if (!Quiet) Events.Add(Cap(SpotName(m.Column)) + " is locked for " + NextTurn(them) + ".");
                     break;
                 case Chip.Gong:
                     nextForce = m.Column;
-                    Events.Add("Order up! " + Name(them) + " must play in column " + (m.Column + 1) + " next turn.");
+                    if (!Quiet) Events.Add("Order up! " + Name(them) + " must play in " + SpotName(m.Column) + " next turn.");
                     break;
             }
             pendingLock = nextLock; pendingForce = nextForce;
@@ -348,7 +401,7 @@ namespace InkEmber.Rules
                 {
                     Pending = new LineChoice { Options = options };
                     Turn = resolving;
-                    Events.Add(Name(resolving) + (resolving == Side.You ? " have" : " has") + " a line of " + run.Length + ". " +
+                    if (!Quiet) Events.Add(Name(resolving) + (resolving == Side.You ? " have" : " has") + " a line of " + run.Length + ". " +
                         (resolving == Side.You ? "Choose" : "The rival chooses") + " which four turn to stone.");
                     return;
                 }
@@ -366,14 +419,15 @@ namespace InkEmber.Rules
             {
                 foreach (int i in line)
                 {
-                    if (Cells[i].Chip == Chip.Sesame && Cells[i].State == CellState.Live) { Coins[(int)side]++; Events.Add("Sesame: a coin."); }
-                    if (Cells[i].Chip == Chip.Brush && Cells[i].State == CellState.Live && Seals[(int)side] < 1) { Seals[(int)side] = 1; Events.Add("Brush: a seal is restored."); }
+                    if (Cells[i].Chip == Chip.Sesame && Cells[i].State == CellState.Live) { Coins[(int)side]++; if (!Quiet) Events.Add("Sesame: a coin."); }
+                    if (Cells[i].Chip == Chip.Brush && Cells[i].State == CellState.Live && Seals[(int)side] < 1) { Seals[(int)side] = 1; if (!Quiet) Events.Add("Brush: a seal is restored."); }
                 }
                 foreach (int i in line) Cells[i].State = CellState.Stone;
+                if (!Quiet) Changes.Add(new Change { Kind = ChangeKind.Stoned, Line = (int[])line.Clone(), Side = side });
                 Score[(int)side]++;
             }
-            if (scored.Count == 1) Events.Add(Name(side) + " scored a line, " + LineWords(scored[0]) + ". It turns to stone.");
-            if (scored.Count > 1) Events.Add("Double line! " + Name(side) + " scored " + scored.Count + " lines at once. They turn to stone.");
+            if (scored.Count == 1) if (!Quiet) Events.Add(Name(side) + " scored a line, " + LineWords(scored[0]) + ". It turns to stone.");
+            if (scored.Count > 1) if (!Quiet) Events.Add("Double line! " + Name(side) + " scored " + scored.Count + " lines at once. They turn to stone.");
         }
 
         // The mover's restrictions on the opponent take effect, and the opponent's steaming counters
@@ -385,12 +439,18 @@ namespace InkEmber.Rules
             if (CheckEnd()) return;
             Turn = Other(side);
             LockedColumn = lockForThem; ForcedColumn = forceForThem;
+            if (lockForThem >= 0) if (!Quiet) Changes.Add(new Change { Kind = ChangeKind.Locked, Column = lockForThem, Side = Turn });
+            if (forceForThem >= 0) if (!Quiet) Changes.Add(new Change { Kind = ChangeKind.Forced, Column = forceForThem, Side = Turn });
             var steam = new List<int>();
             for (int i = 0; i < Cells.Length; i++)
-                if (Cells[i].State == CellState.Steaming && Cells[i].Owner == Turn) { Cells[i].State = CellState.Live; steam.Add(i); }
+                if (Cells[i].State == CellState.Steaming && Cells[i].Owner == Turn)
+                {
+                    Cells[i].State = CellState.Live; steam.Add(i);
+                    if (!Quiet) Changes.Add(new Change { Kind = ChangeKind.Steamed, Cell = i, Side = Turn });
+                }
             if (steam.Count > 0)
             {
-                Events.Add(steam.Count == 1 ? "A steaming counter turned into " + Possessive(Turn) + "." : steam.Count + " steaming counters turned into " + Possessive(Turn) + ".");
+                if (!Quiet) Events.Add(steam.Count == 1 ? "A steaming counter turned into " + Possessive(Turn) + "." : steam.Count + " steaming counters turned into " + Possessive(Turn) + ".");
                 BeginResolution(Turn, steam, Stage.Steam);
                 return;
             }
@@ -410,7 +470,8 @@ namespace InkEmber.Rules
                 Ended = true;
                 Winner = Score[1] > Score[2] ? Side.You : Score[2] > Score[1] ? Side.Rival : Side.None;
                 Pending = null;
-                Events.Add(Winner == Side.You ? "You win the match." : Winner == Side.Rival ? "The rival wins the match." : "The match is a draw.");
+                if (!Quiet) Changes.Add(new Change { Kind = ChangeKind.Ended, Side = Winner });
+                if (!Quiet) Events.Add(Winner == Side.You ? "You win the match." : Winner == Side.Rival ? "The rival wins the match." : "The match is a draw.");
                 return true;
             }
             return false;
@@ -421,27 +482,77 @@ namespace InkEmber.Rules
         {
             var runs = new List<int[]>();
             var seen = new HashSet<string>();
-            int[,] dirs = { { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, -1 } };
             foreach (int start in through)
             {
-                int c0 = start % Columns, r0 = start / Columns;
-                for (int d = 0; d < 4; d++)
+                int x0 = start % Columns % Width, y0 = start % Columns / Width, z0 = start / Columns;
+                for (int d = 0; d < Directions.Length; d++)
                 {
-                    int dc = dirs[d, 0], dr = dirs[d, 1];
-                    int c = c0, r = r0;
-                    while (Mine(side, c - dc, r - dr)) { c -= dc; r -= dr; }
+                    int dx = Directions[d][0], dy = Directions[d][1], dz = Directions[d][2];
+                    if (Depth == 1 && dy != 0) continue;
+                    int x = x0, y = y0, z = z0;
+                    while (Mine(side, x - dx, y - dy, z - dz)) { x -= dx; y -= dy; z -= dz; }
                     var run = new List<int>();
-                    while (Mine(side, c, r)) { run.Add(Index(c, r)); c += dc; r += dr; }
+                    while (Mine(side, x, y, z)) { run.Add(CellAt(x, y, z)); x += dx; y += dy; z += dz; }
                     if (run.Count >= 4 && seen.Add(d + ":" + run[0])) runs.Add(run.ToArray());
                 }
             }
             return runs;
         }
-        bool Mine(Side side, int c, int r)
+
+        // The 13 directions a line can run in a tower (one of each opposite pair): 3 straight, 6 flat
+        // diagonals, 4 through the tower's corners. On the flat board only 4 of them exist.
+        public static readonly int[][] Directions = BuildDirections();
+        static int[][] BuildDirections()
         {
-            if (c < 0 || c >= Columns || r < 0 || r >= Rows) return false;
-            var cell = Cells[Index(c, r)];
+            var list = new List<int[]>();
+            for (int dz = 0; dz <= 1; dz++)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dy == 0 && dz == 0) continue;
+                        // keep one of each opposite pair
+                        if (dz == 0 && (dy < 0 || (dy == 0 && dx < 0))) continue;
+                        list.Add(new[] { dx, dy, dz });
+                    }
+            return list.ToArray();
+        }
+
+        public int CellAt(int x, int y, int z) { return z * Columns + y * Width + x; }
+        bool Mine(Side side, int x, int y, int z)
+        {
+            if (x < 0 || x >= Width || y < 0 || y >= Depth || z < 0 || z >= Rows) return false;
+            var cell = Cells[CellAt(x, y, z)];
             return cell.State == CellState.Live && cell.Owner == side;
+        }
+
+        // Every possible four on this board (cell indices), for the AI's evaluation. Cached per shape.
+        static readonly Dictionary<string, int[][]> windowCache = new Dictionary<string, int[][]>();
+        public int[][] Windows()
+        {
+            string key = Width + "x" + Depth + "x" + Rows;
+            int[][] w;
+            lock (windowCache)
+            {
+                if (windowCache.TryGetValue(key, out w)) return w;
+                var list = new List<int[]>();
+                foreach (var d in Directions)
+                {
+                    if (Depth == 1 && d[1] != 0) continue;
+                    for (int z = 0; z < Rows; z++)
+                        for (int y = 0; y < Depth; y++)
+                            for (int x = 0; x < Width; x++)
+                            {
+                                int ex = x + 3 * d[0], ey = y + 3 * d[1], ez = z + 3 * d[2];
+                                if (ex < 0 || ex >= Width || ey < 0 || ey >= Depth || ez < 0 || ez >= Rows) continue;
+                                var cells = new int[4];
+                                for (int k = 0; k < 4; k++) cells[k] = CellAt(x + k * d[0], y + k * d[1], z + k * d[2]);
+                                list.Add(cells);
+                            }
+                }
+                w = list.ToArray();
+                windowCache[key] = w;
+            }
+            return w;
         }
 
         // ── Words ────────────────────────────────────────────────
@@ -449,23 +560,44 @@ namespace InkEmber.Rules
         public static string NextTurn(Side s) { return s == Side.You ? "your next turn" : "the rival's next turn"; }
         public static string Possessive(Side s) { return s == Side.You ? "yours" : "the rival's"; }
 
+        // Spots in a tower are named like a map: a letter for the row from the front (A, B, …) and a number
+        // from the left, so "B3". On the flat board a spot is a column. Layers are trays in a tower.
+        public string SpotName(int spot)
+        {
+            if (!IsTower) return "column " + (spot + 1);
+            return "spot " + (char)('A' + spot / Width) + (spot % Width + 1);
+        }
+        public string LayerName(int row) { return (IsTower ? "tray " : "row ") + (row + 1); }
+        public string CellName(int cell) { return SpotName(cell % Columns) + ", " + LayerName(cell / Columns); }
+        static string Cap(string s) { return s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1); }
+
         public string LineWords(int[] cells)
         {
-            int c0 = cells[0] % Columns, r0 = cells[0] / Columns, c1 = cells[cells.Length - 1] % Columns, r1 = cells[cells.Length - 1] / Columns;
-            if (r0 == r1) return "across row " + (r0 + 1) + ", columns " + (Math.Min(c0, c1) + 1) + " to " + (Math.Max(c0, c1) + 1);
-            if (c0 == c1) return "up column " + (c0 + 1) + ", rows " + (r0 + 1) + " to " + (r1 + 1);
-            return "diagonally from column " + (c0 + 1) + " row " + (r0 + 1) + " to column " + (c1 + 1) + " row " + (r1 + 1);
+            int a = cells[0], b = cells[cells.Length - 1];
+            int s0 = a % Columns, r0 = a / Columns, s1 = b % Columns, r1 = b / Columns;
+            if (!IsTower)
+            {
+                if (r0 == r1) return "across row " + (r0 + 1) + ", columns " + (Math.Min(s0, s1) + 1) + " to " + (Math.Max(s0, s1) + 1);
+                if (s0 == s1) return "up column " + (s0 + 1) + ", rows " + (r0 + 1) + " to " + (r1 + 1);
+                return "diagonally from column " + (s0 + 1) + " row " + (r0 + 1) + " to column " + (s1 + 1) + " row " + (r1 + 1);
+            }
+            string from = SpotName(s0).Substring(5), to = SpotName(s1).Substring(5);
+            if (r0 == r1) return "across " + LayerName(r0) + ", " + from + " to " + to;
+            if (s0 == s1) return "up the " + from + " stack, trays " + (r0 + 1) + " to " + (r1 + 1);
+            return "through the tower, from " + from + " on tray " + (r0 + 1) + " to " + to + " on tray " + (r1 + 1);
         }
 
         public string EventWords() { var sb = new StringBuilder(); foreach (var e in Events) { if (sb.Length > 0) sb.Append(' '); sb.Append(e); } return sb.ToString(); }
 
         // ── Saving ───────────────────────────────────────────────
-        // A compact text form for the page to keep: "v1|cols|rows|target|turn|first|score1,score2|seals|coins|charges|lock|force|cells".
+        // A compact text form for the page to keep:
+        // "v2|width|depth|rows|target|turn|first|score1,score2|seals|coins|charges|lock|force|cells".
+        // v1 (the flat board, before towers) had no depth and still loads.
         // Pending choices are never saved: the page saves only at the start of a side's turn.
         public string Save()
         {
-            var sb = new StringBuilder("v1|");
-            sb.Append(Columns).Append('|').Append(Rows).Append('|').Append(Target).Append('|').Append((int)Turn).Append('|').Append((int)First).Append('|');
+            var sb = new StringBuilder("v2|");
+            sb.Append(Width).Append('|').Append(Depth).Append('|').Append(Rows).Append('|').Append(Target).Append('|').Append((int)Turn).Append('|').Append((int)First).Append('|');
             sb.Append(Score[1]).Append(',').Append(Score[2]).Append('|').Append(Seals[1]).Append(',').Append(Seals[2]).Append('|');
             sb.Append(Coins[1]).Append(',').Append(Coins[2]).Append('|');
             for (int s = 1; s <= 2; s++) { if (s == 2) sb.Append(';'); for (int k = 0; k < 8; k++) { if (k > 0) sb.Append(','); sb.Append(Charges[s][k]); } }
@@ -479,11 +611,18 @@ namespace InkEmber.Rules
         {
             try
             {
-                var p = text.Split('|');
-                if (p.Length != 13 || p[0] != "v1") return null;
-                int cols = int.Parse(p[1]), rows = int.Parse(p[2]), target = int.Parse(p[3]);
-                if (cols < 4 || cols > 9 || rows < 4 || rows > 10 || target < 1 || target > 5) return null;
-                var s = new MatchState(cols, rows, target)
+                var parts = new List<string>(text.Split('|'));
+                if (parts.Count == 13 && parts[0] == "v1") parts.Insert(2, "1");    // flat: one spot deep
+                else if (parts.Count != 14 || parts[0] != "v2") return null;
+                parts.RemoveAt(0);
+                parts.Insert(0, "v");
+                int width = int.Parse(parts[1]), depth = int.Parse(parts[2]);
+                parts.RemoveAt(2);
+                var p = parts.ToArray();   // from here the fields line up with v1's
+                int rows = int.Parse(p[2]), target = int.Parse(p[3]);
+                if (width < 4 || width > 9 || depth < 1 || depth > 6 || rows < 4 || rows > 10 || target < 1 || target > 5) return null;
+                int cols = width * depth;
+                var s = new MatchState(width, depth, rows, target, true)
                 {
                     Turn = (Side)int.Parse(p[4]), First = (Side)int.Parse(p[5]),
                     LockedColumn = int.Parse(p[10]), ForcedColumn = int.Parse(p[11]),

@@ -61,6 +61,13 @@ test('Unity states are checked before they are trusted', () => {
   assert.equal(W.readState(JSON.stringify(state({ moves: 'drop' }))), null);
 });
 
+test('saves from both engine formats are accepted, others are not', () => {
+  const base = { rivalName: 'The Regular', playerScore: 0, rivalScore: 0 };
+  assert.ok(W.validSave({ v: 2, save: 'regular~v1|7|8|2|1|1|0,0|1,0|0,0|x', ...base }), 'flat v1');
+  assert.ok(W.validSave({ v: 2, save: 'regular~v2|4|4|4|2|1|1|0,0|1,0|0,0|x', ...base }), 'tower v2');
+  assert.ok(!W.validSave({ v: 2, save: 'regular~v3|x', ...base }), 'unknown format');
+});
+
 test('the board in words: owners, stone, chips, steam, space left and locks', () => {
   const s = state();
   s.owners[3] = 1; s.states[3] = 2;                       // your stone

@@ -95,7 +95,7 @@ has: **a 3D board that remembers, in a food shop, with rivals who teach.**
 - **The flat game:** retire it, or keep it as a "one tray" tutorial evening. One tray *is* a flat board,
   and stacking trays is the reveal.
 
-## 5. Decisions for the user
-1. 3D as the main board (recommended), or as one special board within a run?
-2. Steamer tower theme (recommended), or an abstract cube?
-3. A growing tower (4×4×4 first to 2, then 5×5×5 first to 3: recommended), or one size throughout?
+## 5. Decision
+
+**Decided (December 2026): go 3D, as the growing steamer tower** (4×4×4 first to 2, then 5×5×5 first
+to 3). The rules engine now plays towers; see the roadmap for what follows.
