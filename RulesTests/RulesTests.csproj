@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the rules engine's tests without Unity: dotnet run, in the RulesTests folder.
+       The engine files are compiled straight from Assets/Scripts/Rules, so the tests check the
+       exact code the game ships. LangVersion 9 matches Unity 6's C#. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Assets/Scripts/Rules/*.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+</Project>
