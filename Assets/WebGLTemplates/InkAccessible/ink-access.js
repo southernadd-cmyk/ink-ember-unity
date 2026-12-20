@@ -1,103 +1,376 @@
-/* Standalone accessible prototype wrapper. This is not a complete hub bridge. */
+// Ink & Ember: the page around the Unity board. Screens, the switch scanner, speech, settings, saves
+// and the hub connection all live here, in plain HTML, so they work with switches and screen readers.
+// Unity draws the board and runs the rules; it reports every change through window.inkGameState.
 (function () {
   'use strict';
-  var $ = function (id) { return document.getElementById(id); };
-  var unity = null, state = null, mode = 'auto', interval = 2000, speech = false, contrast = false;
-  var scan = -1, paused = false, timer = null, held = new Set(), last = { Enter: 0, ' ': 0 }, prior = null;
-  var dialog = $('dialog');
-  function speak(text) {
-    if (!speech || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+
+  const $ = id => document.getElementById(id);
+  const W = InkWords;
+
+  // ── Saves and preferences ─────────────────────────────────
+  // A switch hub launch with a player profile saves under that player's prefix; standalone uses
+  // ink-ember-* keys; a malformed hub launch saves nothing (js/store.js).
+  const store = GameStore.createStore(GameStore.profileFrom(location.search, window), localStorage);
+  const scan = ScanCore.defaultPrefs();
+  const voice = { enabled: true, voiceName: null, voiceIndex: 0, rate: 1, pitch: 1, volume: 1 };
+  const display = { contrast: null, text: null, print: false };
+  (function loadPrefs() {
+    const p = store.read('prefs') || {};
+    if (p.scan) Object.assign(scan, pick(p.scan, ['mode', 'interval', 'brake', 'parking', 'parkLoops', 'filter', 'wait']));
+    if (p.voice) Object.assign(voice, pick(p.voice, ['enabled', 'voiceName', 'voiceIndex', 'rate', 'pitch', 'volume']));
+    const d = store.read('display') || {};
+    if ([true, false, null].includes(d.contrast)) display.contrast = d.contrast;
+    if (['standard', 'large', null].includes(d.text)) display.text = d.text;
+    if (typeof d.print === 'boolean') display.print = d.print;
+  })();
+  function pick(obj, keys) { const o = {}; for (const k of keys) if (obj[k] !== undefined) o[k] = obj[k]; return o; }
+  function savePrefs() { store.write('prefs', { scan, voice }); }
+  const savedMatch = () => { const m = store.read('match'); return W.validSave(m) ? m : null; };
+
+  // ── Display: the hub's settings are the starting point; a choice made here wins ──
+  const HIGHLIGHTS = { yellow: '#ffd23f', cyan: '#3fe0ff', white: '#ffffff', pink: '#ff7ad9' };
+  const media = q => window.matchMedia && window.matchMedia(q).matches;
+  const highContrast = () => display.contrast !== null ? display.contrast : hub.display.highContrast !== undefined ? hub.display.highContrast : media('(prefers-contrast: more)');
+  const largeText = () => display.text !== null ? display.text === 'large' : !!hub.display.largeText;
+  const reducedMotion = () => !!hub.display.reducedMotion || media('(prefers-reduced-motion: reduce)');
+  function applyDisplay() {
+    const root = document.documentElement;
+    root.classList.toggle('hc', highContrast());
+    root.classList.toggle('large-text', largeText());
+    root.classList.toggle('reduced-motion', reducedMotion());
+    root.classList.toggle('clear-print', display.print);
+    const c = HIGHLIGHTS[hub.display.highlight];
+    if (c) root.style.setProperty('--highlight', c); else root.style.removeProperty('--highlight');
+    lastSentHighlight = null; sendHighlight();
   }
-  function say(text) { $('status').textContent = text; speak(text); }
-  function send(method, argument) { if (unity) unity.SendMessage('GameController', method, argument || ''); }
-  function scanButtons() {
-    var root = dialog.open ? dialog : document;
-    return Array.from(root.querySelectorAll('button[data-scan]:not(:disabled)')).filter(function (b) { return b.getClientRects().length; });
+  function saveDisplay() { store.write('display', display); applyDisplay(); }
+
+  // ── Speech, the hub and the scanner ───────────────────────
+  const speech = GameSpeech.createSpeech(voice, {
+    synth: window.speechSynthesis || null,
+    Utterance: window.SpeechSynthesisUtterance || null,
+    setTimer: (f, ms) => setTimeout(f, ms), clearTimer: id => clearTimeout(id),
+    // Screen readers hear game messages through the live region when the game's own speech is off.
+    announce: text => { if (!voice.enabled) { const a = $('announcer'); a.textContent = ''; a.textContent = text; } },
+  });
+  const hub = HubBridge.createBridge(window, scan, voice, {
+    onSettings() { if (!voice.enabled) speech.cancel(); scanner.prefsChanged({ fromHub: true }); },
+    onDisplay() { applyDisplay(); },
+  });
+  const scanner = ScanCore.createScanner({
+    prefs: scan,
+    now: () => performance.now(),
+    setTimer: (f, ms) => setTimeout(f, ms), clearTimer: id => clearTimeout(id),
+    speak: (text, done) => speech.speak(text, done),
+    say: text => speech.speak(text),
+    render: drawHighlight,
+    isHidden: () => document.hidden,
+  });
+
+  let scanCol = -1;
+  function drawHighlight(s) {
+    for (const el of document.querySelectorAll('.scan-hi, .scan-paused')) el.classList.remove('scan-hi', 'scan-paused');
+    const item = s.items[s.index];
+    if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); }
+    scanCol = item && item.col !== undefined ? item.col : -1;
+    sendHighlight();
+    $('scan-status').textContent = item ? item.label
+      : s.parked ? 'Parked. Press Enter to start scanning.'
+      : scan.mode === 'auto' ? 'Scanning' : 'Space to scan';
   }
-  function resetScan() { document.querySelectorAll('.scan').forEach(function (x) { x.classList.remove('scan'); }); scan = -1; schedule(); }
-  function step() {
-    var buttons = scanButtons();
-    document.querySelectorAll('.scan').forEach(function (x) { x.classList.remove('scan'); });
-    if (!buttons.length) return;
-    scan++;
-    if (scan >= buttons.length) { scan = -1; return; }
-    var target = buttons[scan]; target.classList.add('scan'); target.scrollIntoView({ block: 'nearest' });
-    speak(target.getAttribute('aria-label') || target.textContent);
+
+  // ── Unity ─────────────────────────────────────────────────
+  let unity = null, game = null, failed = null;
+  let active = false;      // a match is being played this visit: only then are Unity's states saved
+  let paused = false;
+  function send(method, arg) { if (unity) { try { unity.SendMessage('GameController', method, arg === undefined ? '' : String(arg)); } catch (_) {} } }
+  // The scan highlight, drawn on the board by Unity too, so the column is marked where the discs are.
+  let lastSentHighlight = null;
+  function sendHighlight() {
+    const colour = getComputedStyle(document.documentElement).getPropertyValue('--highlight').trim() || '#c8402f';
+    const msg = scanCol + '|' + colour;
+    if (msg !== lastSentHighlight) { lastSentHighlight = msg; send('HighlightColumn', msg); }
   }
-  function schedule() {
-    clearTimeout(timer);
-    if (mode === 'auto' && !paused && !document.hidden) timer = setTimeout(function () { step(); schedule(); }, interval);
-  }
-  function setMode(value) {
-    mode = value; paused = false;
-    ['auto', 'manual', 'keyboard'].forEach(function (id) { $(id).setAttribute('aria-pressed', String(id === mode)); });
-    $('scan-status').textContent = mode === 'auto' ? 'Automatic scanning: Enter selects; Space pauses or resumes scanning.' : mode === 'manual' ? 'Manual scanning: Space advances; Enter selects.' : 'Keyboard navigation: use Tab and Enter or Space.';
-    resetScan();
-  }
-  document.addEventListener('keydown', function (event) {
-    if (mode === 'keyboard' || (event.key !== 'Enter' && event.key !== ' ')) return;
-    event.preventDefault();
-    if (event.repeat || held.has(event.key)) return;
-    held.add(event.key);
-    var now = Date.now(); if (now - last[event.key] < 100) return; last[event.key] = now;
-    if (event.key === ' ') {
-      if (mode === 'manual') step(); else { paused = !paused; $('scan-status').textContent = paused ? 'Scanning paused. Space resumes.' : 'Scanning resumed.'; schedule(); }
-    } else { var buttons = scanButtons(); if (scan >= 0 && buttons[scan]) buttons[scan].click(); }
-  }, true);
-  document.addEventListener('keyup', function (event) { held.delete(event.key); }, true);
-  window.addEventListener('blur', function () { held.clear(); });
-  document.addEventListener('visibilitychange', function () { if (document.hidden) { clearTimeout(timer); document.querySelectorAll('.scan').forEach(function (x) { x.classList.remove('scan'); }); scan = -1; } else schedule(); });
-  function showDialog(title, body, actions) {
-    prior = document.activeElement; $('dialog-title').textContent = title; $('dialog-body').textContent = body;
-    var box = $('dialog-actions'); box.replaceChildren();
-    actions.forEach(function (a) { var button = document.createElement('button'); button.type = 'button'; button.dataset.scan = '1'; button.textContent = a.label; button.addEventListener('click', a.action); box.appendChild(button); });
-    if (!dialog.open) dialog.showModal(); resetScan(); var first = box.querySelector('button'); if (first) first.focus();
-  }
-  function closeDialog() { if (dialog.open) dialog.close(); resetScan(); if (prior && prior.isConnected) prior.focus(); }
-  dialog.addEventListener('cancel', function (event) { event.preventDefault(); closeDialog(); });
-  function reviewColumns() {
-    if (!state) return;
-    var actions = Array.from({ length: state.columns }, function (_, col) { return { label: 'Review column ' + (col + 1), action: function () {
-      var rows = []; for (var row = 0; row < state.rows; row++) rows.push('Row ' + (row + 1) + ': ' + state.cells[row * state.columns + col] + '.');
-      var text = rows.join(' '); showDialog('Column ' + (col + 1), text, [{ label: 'Back to columns', action: reviewColumns }, { label: 'Done', action: closeDialog }]); speak(text);
-    }}; });
-    actions.push({ label: 'Done', action: closeDialog }); showDialog('Review board', 'Choose a column. Rows are numbered from the bottom.', actions);
-  }
-  function render() {
-    var box = $('columns'); box.replaceChildren();
-    for (var col = 0; col < 7; col++) (function (index) {
-      var button = document.createElement('button'); button.type = 'button'; button.dataset.scan = '1'; button.textContent = String(index + 1);
-      var row = -1; if (state) for (var r = 0; r < state.rows; r++) if (state.cells[r * state.columns + index] === 'empty') { row = r; break; }
-      button.setAttribute('aria-label', 'Column ' + (index + 1) + (row < 0 ? ', full or unavailable' : ', landing row ' + (row + 1)));
-      button.disabled = !unity || !state || !state.legal[index];
-      button.addEventListener('click', function () { send('PlayColumn', String(index)); resetScan(); }); box.appendChild(button);
-    })(col);
-    ['review', 'repeat', 'restart'].forEach(function (id) { $(id).disabled = !unity || !state; });
-    if (state) $('status').textContent = state.message + ' Lines: you ' + state.playerScore + ', rival ' + state.rivalScore + '.';
-    resetScan();
-  }
-  window.inkGameState = function (json) {
-    try {
-      var next = JSON.parse(json);
-      if (!next || next.columns !== 7 || next.rows !== 8 || !Array.isArray(next.cells) || next.cells.length !== 56 || !Array.isArray(next.legal) || next.legal.length !== 7) return;
-      state = next; render(); speak($('status').textContent);
-    } catch (error) { console.error('Invalid game state', error); }
+
+  window.inkUnityProgress = p => { $('load').textContent = 'Loading the board: ' + Math.round(p * 100) + '%'; };
+  window.inkUnityFailed = error => {
+    failed = error; $('load').textContent = 'The board could not be loaded.';
+    if (current && current.id === 'main') showMain(null, true);
   };
-  window.inkUnityReady = function (instance) { unity = instance; $('load').textContent = 'Game ready.'; render(); send('RequestState', ''); };
-  $('review').addEventListener('click', reviewColumns);
-  $('repeat').addEventListener('click', function () { speak($('status').textContent); });
-  $('restart').addEventListener('click', function () { showDialog('Start a new game?', 'This replaces the current match.', [{ label: 'Cancel', action: closeDialog }, { label: 'Start new game', action: function () { closeDialog(); send('ResetGame', ''); } }]); });
-  $('help').addEventListener('click', function () { showDialog('How to play', 'Place a counter in a column. Four adjacent unscored counters become stone and score one line. Solid stones cannot score again. First to two lines wins. The rival plays automatically. A full board is decided by the higher score; equal scores draw. The Unity vertical slice has no special chips or run progression yet.', [{ label: 'Done', action: closeDialog }]); });
-  $('leave').addEventListener('click', function () { showDialog('Leave the game?', 'Progress is not saved in this vertical slice.', [{ label: 'Cancel', action: closeDialog }, { label: 'Return to hub', action: function () {
-    var origin = null; try { origin = new URL(document.referrer).origin; } catch (e) {}
-    if (window.parent !== window && origin) { window.parent.postMessage({ action: 'closeApp' }, origin); closeDialog(); }
-    else { closeDialog(); say('This is a standalone game. You can close this page.'); }
-  }}]); });
-  ['auto', 'manual', 'keyboard'].forEach(function (id) { $(id).addEventListener('click', function () { setMode(id); }); });
-  $('speed').addEventListener('click', function () { interval = interval >= 5000 ? 1000 : interval + 1000; this.textContent = 'Scan speed: ' + (interval / 1000) + ' seconds'; schedule(); });
-  $('speech').addEventListener('click', function () { speech = !speech; this.textContent = 'Speech: ' + (speech ? 'on' : 'off'); if (!speech && 'speechSynthesis' in window) window.speechSynthesis.cancel(); });
-  $('contrast').addEventListener('click', function () { contrast = !contrast; document.body.classList.toggle('high-contrast', contrast); this.textContent = 'High contrast: ' + (contrast ? 'on' : 'off'); });
-  render(); setMode('auto');
+  window.inkUnityReady = instance => {
+    unity = instance; $('load').hidden = true;
+    lastSentHighlight = null; sendHighlight();
+    send('RequestState');
+    if (current && current.id === 'main') showMain(null, true);
+  };
+
+  // Every change Unity makes arrives here.
+  window.inkGameState = json => {
+    const s = W.readState(json);
+    if (!s) return;
+    const before = game;
+    game = s;
+    if (!active) return;                 // Unity's fresh board on load, before the player starts
+    if (s.ended) { active = false; store.remove('match'); send('SetPaused', '0'); showOver(); return; }
+    store.write('match', W.toSave(s));
+    $('status').textContent = s.message;
+    if (waiting) { waiting = false; showPlay({ say: s.message }); return; }   // a new or restored game opens the board
+    if (!current || current.id !== 'play') return;    // in the menu: the status line keeps up quietly
+    const firstOfTurn = s.playerTurn && (!before || !before.playerTurn);
+    if (firstOfTurn) showPlay({ say: s.message });
+    else showPlay({ redraw: true, say: s.message });
+  };
+  let waiting = false;     // a new or restored game was asked for; its first state opens the board
+
+  // ── The column choices: seven buttons under the board, made once ──
+  const columns = [];
+  (function buildColumns() {
+    for (let c = 0; c < W.COLS; c++) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'col'; b.textContent = c + 1;
+      b.addEventListener('click', () => { if (!b.disabled) { scanner.stop(); play(c); } });
+      $('columns').appendChild(b);
+      columns.push({ el: b, item: { id: 'c' + c, col: c, label: 'Column ' + (c + 1), el: b, activate: () => play(c) } });
+    }
+  })();
+  const yourTurn = () => active && !paused && !!game && game.playerTurn && !game.ended;
+  function drawColumns() {
+    for (let c = 0; c < W.COLS; c++) {
+      const col = columns[c];
+      col.el.disabled = !yourTurn() || !game.legal[c];
+      col.el.setAttribute('aria-label', game ? W.columnLabel(game, c) : 'Column ' + (c + 1));
+    }
+  }
+  function play(c) { if (yourTurn() && game.legal[c]) send('PlayColumn', c); }
+
+  // ── Screens ───────────────────────────────────────────────
+  // show({id, title, paragraphs, choices: [{id, label, speak?, act, disabled?}], board, keepId, say, redraw, focusId, status})
+  let current = null;
+  function show(spec) {
+    const fresh = !spec.redraw;
+    current = spec;
+    $('columns').hidden = !spec.board;
+    $('score').hidden = !spec.board;
+    if (spec.board && game) $('score').textContent = 'Lines: you ' + game.playerScore + ' · rival ' + game.rivalScore + ' · first to ' + W.TARGET;
+    $('screen-title').textContent = spec.title;
+    document.title = spec.title === 'Ink & Ember' ? spec.title : spec.title + ' · Ink & Ember';
+    $('body').replaceChildren(...(spec.paragraphs || []).map(t => {
+      const p = document.createElement('p');
+      if (typeof t === 'string') p.textContent = t; else { p.textContent = t.text; p.className = t.className || ''; }
+      return p;
+    }));
+    const box = $('choices');
+    const side = spec.choices.map(c => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn'; b.textContent = c.label; b.disabled = !!c.disabled;
+      b.addEventListener('click', () => { scanner.stop(); c.act(); });
+      return { id: c.id, label: c.label, speak: c.speak, el: b, disabled: !!c.disabled, activate: () => c.act() };
+    });
+    box.replaceChildren(...side.map(i => i.el));
+    box.classList.toggle('many', side.length > 7);
+    box.style.gridTemplateRows = side.length > 7 ? 'repeat(' + Math.ceil(side.length / 2) + ', auto)' : '';
+    if (spec.board) drawColumns();
+    const items = (spec.board ? columns.map(col => ({ ...col.item, disabled: col.el.disabled })) : []).concat(side);
+    if (spec.status !== undefined) $('status').textContent = spec.status;
+    if (fresh) {
+      if (document.activeElement !== $('screen-title')) $('screen-title').focus({ preventScroll: true });
+      scanner.open(items, { keepId: spec.keepId ?? null, say: spec.say ?? null });
+    } else {
+      scanner.update(items, { focusId: spec.focusId ?? null, say: spec.say ?? null });
+    }
+  }
+
+  let newArmed = false;
+  function showMain(keepId = null, redraw = false, say = 'Ink and Ember. Main menu.') {
+    if (!redraw) newArmed = false;
+    const saved = savedMatch(), ready = !!unity;
+    const choices = [];
+    if (saved) choices.push({ id: 'continue', label: ready ? 'Continue game' : 'Continue game (loading…)', disabled: !ready, act: continueGame });
+    choices.push({ id: 'new', label: !ready ? 'New game (loading…)' : newArmed ? 'New game: choose again to replace your saved game' : 'New game', disabled: !ready, act: () => {
+      if (saved && !newArmed) { newArmed = true; showMain('new', true, 'New game replaces your saved game. Choose New game again to start, or anything else to keep it.'); return; }
+      newGame();
+    } });
+    choices.push(
+      { id: 'how', label: 'How to play', act: () => showHowTo(0, () => showMain('how')) },
+      { id: 'settings', label: 'Settings', act: () => showSettings(() => showMain('settings')) },
+      { id: 'exit', label: 'Exit game', act: exitGame },
+    );
+    const paras = ['A four-in-a-row duel at a neighbourhood food shop. Each four you make turns to stone and scores a line. First to two lines wins.'];
+    if (failed) paras.push({ text: 'The board could not be loaded on this device. ' + failed, className: 'note' });
+    else if (!ready) paras.push({ text: 'The board is loading. You can look at How to play and Settings meanwhile.', className: 'note' });
+    if (saved) paras.push({ text: 'You have a game in progress: lines, you ' + saved.playerScore + ', rival ' + saved.rivalScore + '.', className: 'note' });
+    show({ id: 'main', title: 'Ink & Ember', paragraphs: paras, choices, keepId, redraw, focusId: redraw ? keepId : null, say: redraw && say === 'Ink and Ember. Main menu.' ? null : say });
+  }
+
+  function newGame() { active = true; paused = false; waiting = true; send('ResetGame'); }
+  function continueGame() {
+    const saved = savedMatch();
+    if (!saved) { showMain(); return; }
+    active = true; paused = false; waiting = true;
+    send('LoadState', JSON.stringify(saved));
+  }
+
+  function showPlay({ say = null, redraw = false } = {}) {
+    const mine = yourTurn();
+    show({
+      id: 'play', board: true, redraw, say, focusId: null,
+      title: game && game.ended ? 'Match over' : mine ? 'Your turn' : 'The rival\'s turn',
+      paragraphs: [mine ? 'Choose a column to drop your counter. A four of your counters turns to stone and scores a line.' : 'The rival is choosing a column…'],
+      choices: [
+        { id: 'describe', label: 'Describe board', act: describeBoard },
+        { id: 'repeat', label: 'Repeat last message', act: () => speech.speak(game ? game.message : '') },
+        { id: 'menu', label: 'Menu', act: () => showPause() },
+      ],
+    });
+  }
+
+  // The whole board in words. The scan holds until it has been read.
+  function describeBoard() {
+    if (!game) return;
+    const words = W.boardWords(game) + (game.ended ? '' : yourTurn() ? ' Your turn.' : ' The rival\'s turn.');
+    $('status').textContent = words;
+    scanner.hold();
+    speech.speak(words, () => scanner.release());
+  }
+
+  function showOver() {
+    const said = game.message;
+    const title = game.playerScore > game.rivalScore ? 'You win!' : game.rivalScore > game.playerScore ? 'The rival wins' : 'A draw';
+    show({
+      id: 'over', board: true, title, say: said, status: said,
+      paragraphs: [said, 'Lines: you ' + game.playerScore + ', rival ' + game.rivalScore + '.'],
+      choices: [
+        { id: 'again', label: 'Play again', act: newGame },
+        { id: 'describe', label: 'Describe board', act: describeBoard },
+        { id: 'main', label: 'Main menu', act: () => showMain() },
+      ],
+    });
+  }
+
+  function showPause(keepId = null) {
+    paused = true; send('SetPaused', '1');
+    const resume = () => { paused = false; send('SetPaused', '0'); showPlay({ say: 'Back to the game. ' + (game && game.playerTurn ? 'Your turn.' : 'The rival\'s turn.') }); };
+    show({
+      id: 'pause', title: 'Paused', keepId, say: keepId ? null : 'Paused.',
+      paragraphs: ['The game is paused, and the rival waits. It is saved after every move.'],
+      choices: [
+        { id: 'resume', label: 'Resume', act: resume },
+        { id: 'review', label: 'Review a column', act: () => showReview(null) },
+        { id: 'how', label: 'How to play', act: () => showHowTo(0, () => showPause('how')) },
+        { id: 'settings', label: 'Settings', act: () => showSettings(() => showPause('settings')) },
+        { id: 'main', label: 'Main menu', act: () => showMain('continue') },
+        { id: 'exit', label: 'Exit game', act: exitGame },
+      ],
+    });
+  }
+
+  // One column at a time, read from the bottom up. Back returns to the pause menu.
+  function showReview(keepId, said = null) {
+    const choices = [];
+    for (let c = 0; c < W.COLS; c++) choices.push({ id: 'r' + c, label: 'Column ' + (c + 1), act: () => {
+      const words = W.columnWords(game, c);
+      showReview('r' + c, words);
+    } });
+    choices.push({ id: 'back', label: 'Back', act: () => showPause('review') });
+    show({
+      id: 'review', title: 'Review a column', redraw: !!keepId, keepId, focusId: keepId, say: said || (keepId ? null : 'Review a column.'),
+      paragraphs: [said || 'Choose a column to hear it from the bottom up.', W.scoreWords(game)],
+      choices,
+    });
+  }
+
+  // ── Settings ──────────────────────────────────────────────
+  let settingsBack = null;
+  function showSettings(back = null, keepId = null, say = null) {
+    const redraw = !back;
+    if (back) settingsBack = back;
+    const again = (id, said) => showSettings(null, id, said);
+    const voices = speech.voices(), cv = speech.currentVoice();
+    const secs = Math.min(5, Math.max(1, Math.round(scan.interval / 1000)));
+    const choices = [
+      { id: 'auto', label: 'Auto scan: ' + (scan.mode === 'auto' ? 'On — one switch' : 'Off — two switches'), act: () => {
+        scan.mode = scan.mode === 'auto' ? 'manual' : 'auto'; savePrefs(); hub.tellScan({ autoScan: scan.mode === 'auto' }); scanner.prefsChanged();
+        again('auto', scan.mode === 'auto' ? 'Auto scan on. One switch. The highlight moves by itself; Enter chooses.' : 'Auto scan off. Two switches. Space moves the highlight; Enter chooses.');
+      } },
+      { id: 'speed', label: 'Scan speed: ' + secs + (secs === 1 ? ' second' : ' seconds'), act: () => {
+        const next = secs % 5 + 1; scan.interval = next * 1000; savePrefs(); hub.tellScan({ scanInterval: scan.interval });
+        again('speed', 'Scan speed ' + next + (next === 1 ? ' second' : ' seconds'));
+      } },
+      { id: 'tts', label: 'Speech: ' + (voice.enabled ? 'On' : 'Off'), act: () => {
+        voice.enabled = !voice.enabled; if (!voice.enabled) speech.cancel(); savePrefs(); hub.tellVoice({ ttsEnabled: voice.enabled });
+        again('tts', voice.enabled ? 'Speech on' : 'Speech off');
+      } },
+      { id: 'voice', label: 'Voice: ' + (cv ? cv.name : 'system default'), act: () => {
+        if (voices.length < 2) { again('voice', 'No other voices on this device'); return; }
+        const i = (Math.max(0, voices.indexOf(cv)) + 1) % voices.length;
+        voice.voiceName = voices[i].name; voice.voiceIndex = i; savePrefs();
+        hub.tellVoice({ voiceName: voice.voiceName, voiceIndex: i });
+        again('voice', 'Voice: ' + voice.voiceName);
+      } },
+      { id: 'contrast', label: 'Contrast: ' + (highContrast() ? 'High' : 'Standard'), act: () => {
+        display.contrast = !highContrast(); saveDisplay(); again('contrast', highContrast() ? 'High contrast on' : 'Standard contrast');
+      } },
+      { id: 'text', label: 'Text size: ' + (largeText() ? 'Large' : 'Standard'), act: () => {
+        display.text = largeText() ? 'standard' : 'large'; saveDisplay(); again('text', largeText() ? 'Large text on' : 'Standard text size');
+      } },
+      { id: 'print', label: 'Headings: ' + (display.print ? 'Clear print' : 'Handwritten'), act: () => {
+        display.print = !display.print; saveDisplay(); again('print', display.print ? 'Clear print headings' : 'Handwritten headings');
+      } },
+      { id: 'back', label: 'Back', act: () => settingsBack() },
+    ];
+    const notes = [];
+    if (hub.embedded) notes.push({ text: 'Auto scan, scan speed, speech and voice are shared with the hub. Parking, the brake and Wait for Speech are in the hub\'s own settings.', className: 'note' });
+    show({ id: 'settings', title: 'Settings', paragraphs: notes, choices, redraw, keepId, focusId: keepId, say: say ?? (redraw ? null : 'Settings') });
+  }
+
+  // ── How to play ───────────────────────────────────────────
+  const HOW = [
+    ['The aim', ['Drop counters into the seven columns. They fall to the lowest empty space.', 'Make four of your counters in a row, across, up or diagonally, to score a line. First to two lines wins.']],
+    ['Stone', ['A scoring four turns to stone. Stones stay on the board, but they can\'t be part of another line.', 'If the board fills up, whoever has more lines wins. Equal lines is a draw.']],
+    ['Your switches', ['One switch: the highlight moves by itself. Press Enter to choose. Space pauses the highlight, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses.']],
+    ['Reading the board', ['Your counters are dark ink circles; the rival\'s are red. Stones are square.', 'Describe board reads every column from the bottom up. Menu, then Review a column, reads one column at a time.']],
+  ];
+  function showHowTo(page, back, turned = false) {
+    const [title, paras] = HOW[page], next = (page + 1) % HOW.length;
+    const read = title + '. ' + paras.join(' ');
+    show({
+      id: 'how', title: 'How to play: ' + title, paragraphs: paras, keepId: turned ? 'next' : null, say: read,
+      status: 'Page ' + (page + 1) + ' of ' + HOW.length,
+      choices: [
+        { id: 'next', label: 'Next page: ' + HOW[next][0], act: () => showHowTo(next, back, true) },
+        { id: 'read', label: 'Read this page', act: () => speech.speak(read) },
+        { id: 'back', label: 'Back', act: back },
+      ],
+    });
+  }
+
+  // ── Exit ──────────────────────────────────────────────────
+  function exitGame() {
+    scanner.stop(); speech.cancel(); send('SetPaused', '1');
+    if (hub.embedded) { hub.exit(); return; }
+    const said = savedMatch() ? 'Game closed. Your game is saved. You can close this tab now.' : 'Game closed. You can close this tab now.';
+    show({ id: 'closed', title: 'Game closed', paragraphs: [said], say: said, choices: [{ id: 'menu', label: 'Back to main menu', act: () => showMain() }] });
+  }
+
+  // ── Input ─────────────────────────────────────────────────
+  // Capture phase, so the keys reach the scanner even when the Unity canvas has focus.
+  document.addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (scanner.keyDown(e.code, e.repeat)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener('keyup', e => { if (scanner.keyUp(e.code)) { e.preventDefault(); e.stopPropagation(); } }, true);
+  window.addEventListener('blur', () => scanner.clearKeys());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) speech.cancel(); else hub.request(); scanner.visibility(); });
+  // Tab users: the scan highlight follows keyboard focus, so Enter chooses the button they're on.
+  document.addEventListener('focusin', e => {
+    if (!current || !e.target.matches || !e.target.matches('.btn:focus-visible, .col:focus-visible')) return;
+    const col = columns.findIndex(c => c.el === e.target);
+    if (col >= 0) { scanner.focusItem('c' + col); return; }
+    const i = [...$('choices').children].indexOf(e.target);
+    if (i >= 0) scanner.focusItem(current.choices[i].id);
+  });
+
+  hub.start();
+  applyDisplay();
+  showMain();
 })();

@@ -1,0 +1,75 @@
+/* Ink & Ember: ink on parchment. One screen at a time, no scrolling above 600 x 420. */
+/* Kalam (SIL OFL 1.1, see OFL-Kalam.txt) for headings only; everything you read to play is in the
+   plain system font, which is easier to read. */
+@font-face { font-family: "Kalam"; src: url("Kalam-Regular.ttf") format("truetype"); font-display: swap; }
+:root {
+  --paper: #f4eedf;
+  --paper-deep: #e9e0ca;
+  --ink: #24211b;
+  --ink-soft: #5a5446;
+  --vermilion: #a33c31;
+  --highlight: #c8402f;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --brush: "Kalam", Georgia, serif;
+  --base: 18px;
+}
+html.large-text { --base: 22px; }
+html.clear-print { --brush: var(--font); }
+html.hc { --paper: #000; --paper-deep: #000; --ink: #fff; --ink-soft: #fff; --vermilion: #fff; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: var(--font); font-size: var(--base); line-height: 1.4; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+#app { display: flex; flex-direction: column; height: 100%; max-width: 1500px; margin: 0 auto; padding: 8px 16px; gap: 6px; }
+#bar { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 2px solid var(--ink); padding-bottom: 2px; }
+#bar p { margin: 0; }
+#game-name { font-family: var(--brush); font-size: 1.35rem; font-weight: 700; }
+#scan-status { font-weight: 700; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+
+#screen { flex: 1; min-height: 0; display: flex; gap: 20px; }
+
+/* The board: Unity's canvas, as large as fits, with the seven column choices under it. */
+#stage { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; container-type: size; }
+#canvas-box { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+#unity-canvas { display: block; aspect-ratio: 1024 / 720; width: min(100%, (100cqh - 74px) * 1024 / 720); height: auto; max-height: 100%; border: 2px solid var(--ink); background: var(--paper-deep); outline: none; }
+#load { position: absolute; margin: 0; padding: .5em 1em; background: var(--paper); border: 2px solid var(--ink); font-weight: 700; }
+#load[hidden] { display: none; }
+html.hc #unity-canvas { filter: grayscale(1) contrast(1.4); }
+
+#columns { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; width: min(100%, (100cqh - 74px) * 1024 / 720); margin: 0 auto; }
+#columns[hidden] { display: none; }
+.col { font: inherit; font-weight: 800; font-size: 1.15rem; min-height: 58px; color: var(--ink); background: var(--paper); border: 3px solid var(--ink); border-radius: 12px 9px 13px 8px; cursor: pointer; }
+.col:disabled { opacity: .4; cursor: default; }
+
+/* Side panel and choices */
+#side { flex: 0 1 21em; min-width: 15em; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+#screen-title { font-family: var(--brush); font-size: 1.7rem; line-height: 1.15; margin: 4px 0 0; outline: none; }
+#score { margin: 0; font-weight: 800; border-left: 6px solid var(--vermilion); padding: 2px 10px; }
+#score[hidden] { display: none; }
+#body p { margin: 0 0 .5em; }
+#body .note { color: var(--ink-soft); font-size: .9em; }
+#choices { display: flex; flex-direction: column; gap: 8px; }
+#choices.many { display: grid; grid-auto-flow: column; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn { font: inherit; font-weight: 700; text-align: left; color: var(--ink); background: var(--paper); border: 3px solid var(--ink); border-radius: 13px 8px 12px 9px; padding: .45em .8em; min-height: 2.5em; cursor: pointer; }
+.btn:hover, .col:hover:not(:disabled) { background: var(--paper-deep); }
+
+/* The scan highlight: an ink ring inside a ring in the hub's highlight colour, and a marker, so it
+   never depends on colour alone. Keyboard focus is a dashed outline, so the two never look alike. */
+.btn.scan-hi, .col.scan-hi { box-shadow: 0 0 0 3px var(--paper), 0 0 0 8px var(--highlight); border-color: var(--ink); background: var(--paper-deep); }
+.btn.scan-hi::before { content: "▶ "; }
+.scan-paused { box-shadow: 0 0 0 3px var(--paper), 0 0 0 8px var(--highlight), 0 0 0 11px var(--paper), 0 0 0 14px var(--highlight) !important; }
+.btn:focus-visible, .col:focus-visible { outline: 3px dashed var(--ink); outline-offset: 4px; }
+html.hc .btn, html.hc .col { background: #000; color: #fff; border-color: #fff; }
+
+#status { margin: 0; min-height: 1.4em; font-weight: 600; color: var(--ink-soft); }
+
+/* Narrow or short screens: stack, and allow scrolling. */
+@media (max-width: 760px), (max-height: 420px) {
+  html, body { height: auto; }
+  #app { height: auto; min-height: 100%; }
+  #screen { flex-direction: column; }
+  #stage { container-type: inline-size; }
+  #unity-canvas, #columns { width: 100%; }
+  #side { flex: 1 1 auto; min-width: 0; }
+}

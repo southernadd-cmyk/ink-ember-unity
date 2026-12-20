@@ -15,7 +15,11 @@ namespace InkEmber
         private readonly int[,] board = new int[Rows, Columns];
         private readonly bool[,] stone = new bool[Rows, Columns];
         private int playerScore, rivalScore;
-        private bool playerTurn = true, ended;
+        private bool playerTurn = true, ended, paused;
+        private int highlightColumn = -1;
+        private Color highlightColour = new Color(0.64f, 0.24f, 0.19f);
+        private bool justScored;
+        private Texture2D solid;
         private string message = "Your turn. Choose a column.";
         private Texture2D paper, portrait, emptyInk, playerInk, rivalInk, stonePlayer, stoneRival;
         private Font inkFont;
@@ -32,7 +36,21 @@ namespace InkEmber
             public string message;
             public string[] cells;
             public bool[] legal;
+            public int[] owners;
+            public bool[] stones;
+            public int lastColumn = -1, lastRow = -1, lastOwner;
         }
+
+        // A saved match from the web page, restored with LoadState. Same shape as the owners, stones,
+        // scores and turn in PublicState.
+        [Serializable] private sealed class SavedMatch
+        {
+            public int[] owners;
+            public bool[] stones;
+            public int playerScore, rivalScore;
+            public bool playerTurn;
+        }
+        private int lastColumn = -1, lastRow = -1, lastOwner;
 
         private void Start()
         {
@@ -48,6 +66,7 @@ namespace InkEmber
             rivalInk = MakeInk(new Color32(159, 58, 46, 255), true, false);
             stonePlayer = MakeInk(new Color32(40, 43, 37, 255), true, true);
             stoneRival = MakeInk(new Color32(159, 58, 46, 255), true, true);
+            solid = new Texture2D(1, 1); solid.SetPixel(0, 0, Color.white); solid.Apply();
             Publish();
         }
 
@@ -59,8 +78,9 @@ namespace InkEmber
             int row = Landing(col);
             if (row < 0) return;
             board[row, col] = Player;
+            lastColumn = col; lastRow = row; lastOwner = Player;
             message = "You placed a counter in column " + (col + 1) + ", row " + (row + 1) + ".";
-            ResolveLine(row, col, Player);
+            justScored = ResolveLine(row, col, Player);
             if (CheckEnd()) { Publish(); return; }
             playerTurn = false;
             Publish();
@@ -77,18 +97,70 @@ namespace InkEmber
             playerScore = rivalScore = 0;
             playerTurn = true;
             ended = false;
+            paused = false;
+            lastColumn = lastRow = -1; lastOwner = 0;
             message = "New game. Your turn. Choose a column.";
             Publish();
         }
 
+        // The page's pause menu: "1" holds the rival's move until "0".
+        public void SetPaused(string value) { paused = value == "1"; }
+
+        // The page's scan highlight, drawn on the board: "column|#rrggbb", column -1 for none.
+        public void HighlightColumn(string value)
+        {
+            string[] parts = (value ?? "").Split('|');
+            int col;
+            highlightColumn = int.TryParse(parts[0], out col) && col >= 0 && col < Columns ? col : -1;
+            Color colour;
+            if (parts.Length > 1 && ColorUtility.TryParseHtmlString(parts[1], out colour)) highlightColour = colour;
+        }
+
+        // Restore a match saved by the page. Anything that isn't a legal position is ignored.
+        public void LoadState(string json)
+        {
+            SavedMatch saved;
+            try { saved = JsonUtility.FromJson<SavedMatch>(json); } catch (Exception) { return; }
+            if (saved == null || saved.owners == null || saved.stones == null ||
+                saved.owners.Length != Rows * Columns || saved.stones.Length != Rows * Columns ||
+                saved.playerScore < 0 || saved.rivalScore < 0 || saved.playerScore >= Target || saved.rivalScore >= Target) return;
+            for (int c = 0; c < Columns; c++)
+            {
+                bool gap = false;
+                for (int r = 0; r < Rows; r++)
+                {
+                    int o = saved.owners[r * Columns + c];
+                    if (o < 0 || o > 2 || (o == 0 && saved.stones[r * Columns + c])) return;
+                    if (o == 0) gap = true; else if (gap) return; // counters always rest on something
+                }
+            }
+            StopAllCoroutines();
+            for (int r = 0; r < Rows; r++) for (int c = 0; c < Columns; c++)
+            {
+                board[r, c] = saved.owners[r * Columns + c];
+                stone[r, c] = saved.stones[r * Columns + c];
+            }
+            playerScore = saved.playerScore; rivalScore = saved.rivalScore;
+            playerTurn = saved.playerTurn; ended = false; paused = false;
+            lastColumn = lastRow = -1; lastOwner = 0;
+            message = playerTurn ? "Game restored. Your turn. Choose a column." : "Game restored. The rival is choosing a column.";
+            if (CheckEnd()) { Publish(); return; }
+            Publish();
+            if (!playerTurn) StartCoroutine(RivalMove());
+        }
+
         private IEnumerator RivalMove()
         {
-            yield return new WaitForSecondsRealtime(0.35f);
+            // Long enough to see the rival's turn coming; longer after a line, so it can be read.
+            yield return new WaitForSecondsRealtime(justScored ? 3.5f : 2f);
+            justScored = false;
+            while (paused) yield return null;
             if (ended || playerTurn) yield break;
             int col = ChooseRivalColumn();
             if (col < 0) { CheckEnd(); Publish(); yield break; }
             int row = Landing(col);
             board[row, col] = Rival;
+            lastColumn = col; lastRow = row; lastOwner = Rival;
             message = "Opponent placed a counter in column " + (col + 1) + ", row " + (row + 1) + ".";
             ResolveLine(row, col, Rival);
             if (!CheckEnd()) { playerTurn = true; message += " Your turn."; }
@@ -143,13 +215,14 @@ namespace InkEmber
             return null;
         }
 
-        private void ResolveLine(int row, int col, int owner)
+        private bool ResolveLine(int row, int col, int owner)
         {
             int[] line = FindLine(row, col, owner);
-            if (line == null) return;
+            if (line == null) return false;
             for (int k = 0; k < 4; k++) stone[line[k * 2], line[k * 2 + 1]] = true;
             if (owner == Player) playerScore++; else rivalScore++;
             message += owner == Player ? " Your four became stone. You scored a line." : " The rival's four became stone. Rival scored a line.";
+            return true;
         }
 
         private bool CheckEnd()
@@ -171,8 +244,15 @@ namespace InkEmber
             {
                 columns = Columns, rows = Rows, playerScore = playerScore, rivalScore = rivalScore,
                 playerTurn = playerTurn, ended = ended, message = message,
-                cells = new string[Rows * Columns], legal = new bool[Columns]
+                cells = new string[Rows * Columns], legal = new bool[Columns],
+                owners = new int[Rows * Columns], stones = new bool[Rows * Columns],
+                lastColumn = lastColumn, lastRow = lastRow, lastOwner = lastOwner
             };
+            for (int r = 0; r < Rows; r++) for (int c = 0; c < Columns; c++)
+            {
+                state.owners[r * Columns + c] = board[r, c];
+                state.stones[r * Columns + c] = stone[r, c];
+            }
             for (int r = 0; r < Rows; r++) for (int c = 0; c < Columns; c++)
                 state.cells[r * Columns + c] = board[r, c] == 0 ? "empty" :
                     (board[r, c] == Player ? "your " : "rival ") + (stone[r, c] ? "stone" : "counter");
@@ -224,10 +304,35 @@ namespace InkEmber
                 GUI.DrawTexture(dest, ink, ScaleMode.ScaleToFit, true);
                 if (board[row, col] != 0) GUI.Label(dest, board[row, col] == Player ? "●" : "◆", counter);
             }
+            // The page's scan highlight: a thick frame round the column, in the hub's highlight colour.
+            if (highlightColumn >= 0 && solid != null)
+            {
+                Rect col = new Rect(x + highlightColumn * cell - 2, y - 4, cell + 4, h + 8);
+                float t = Mathf.Max(4f, cell * 0.08f);
+                Color before = GUI.color;
+                GUI.color = new Color(0.14f, 0.13f, 0.11f);
+                DrawFrame(new Rect(col.x - t, col.y - t, col.width + 2 * t, col.height + 2 * t), t);
+                GUI.color = highlightColour;
+                DrawFrame(col, t);
+                GUI.color = before;
+            }
+            if (lastRow >= 0 && solid != null)
+            {
+                Rect dot = new Rect(x + lastColumn * cell + cell * 0.42f, y + (Rows - 1 - lastRow) * cell + cell * 0.04f, cell * 0.16f, cell * 0.08f);
+                Color before = GUI.color; GUI.color = new Color(0.14f, 0.13f, 0.11f); GUI.DrawTexture(dot, solid); GUI.color = before;
+            }
             GUI.Label(new Rect(x, y + h + 5, w, 50), message, small);
 #if UNITY_EDITOR || UNITY_STANDALONE
             GUI.Label(new Rect(10, Screen.height - 30, Screen.width - 20, 24), "Editor: press 1–7 to play; R restarts.", small);
 #endif
+        }
+
+        private void DrawFrame(Rect r, float t)
+        {
+            GUI.DrawTexture(new Rect(r.x, r.y, r.width, t), solid);
+            GUI.DrawTexture(new Rect(r.x, r.yMax - t, r.width, t), solid);
+            GUI.DrawTexture(new Rect(r.x, r.y, t, r.height), solid);
+            GUI.DrawTexture(new Rect(r.xMax - t, r.y, t, r.height), solid);
         }
 
         // Small deterministic procedural ink texture. This is placeholder art,

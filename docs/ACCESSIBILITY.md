@@ -1,19 +1,36 @@
 # Accessibility status — prototype, not a conformance claim
 
-The Web template has ordinary HTML controls and a text state description separate from Unity's canvas. It offers initial automatic scanning (Enter selects, Space pauses), manual scanning (Space advances, Enter selects), keyboard mode, one-to-five-second scan intervals, optional browser speech, a board review dialog, high contrast, help and an explicit return action. This is a starting point, not a verified implementation of the two hubs' requirements.
+The Unity canvas draws the board; everything a player needs is in the HTML page around it
+(`Assets/WebGLTemplates/InkAccessible/`). Unity reports every change to the page, and the page sends
+column choices, pause, save restore and the scan highlight back.
 
-Before hub integration or release, implement and test at least:
+## What the page does now (v0.2)
 
-- The exact current shared settings, display, speech, keyboard-navigation and exit contracts of each host; origin and sender validation; standalone fallback.
-- Profile-aware save contract and a clear storage policy. This slice has **no save**; do not advertise profile saves or offline support.
-- Input-filter timing across key releases and transitions; proper chosen/auto parking, speech-wait with bounded recovery, narration dismissal without activation, settings inheritance, focus restoration and nested review context.
-- All current switch-hub specification requirements on real hardware; screen-reader and keyboard tests; contrast, reflow, zoom and reduced-motion evaluation.
-- Accessible equivalent of every feature added to Unity; no hidden mouse-only choices; confirmation of destructive actions.
-- Test Unity Web load time, assets, iframe sandbox and browser memory on both actual hubs and representative devices.
+- **Switch scanning** from the Switch Game Hub's shared scanner (`scan-core.js`, also used by
+  scp and Four in a Row): neutral stops, auto and manual scanning, Space Brake, parking (off,
+  chosen, auto), Wait for Speech, per-key input filtering, act-on-release, hold-Space to step back.
+- **Hub bridge** (`hub.js`): requests and accepts the Narbe scan and voice settings and the hub's
+  display settings from the parent window at the expected origin only; sends changes made in
+  Settings back; Exit sends `focusBackButton`.
+- **Per-player saves** (`store.js`): the switch hub's profile save contract v1, so the manifest
+  declares `profileSaves: 1`. Standalone uses `ink-ember-*` keys. Saved after every move; Continue
+  restores the position into Unity.
+- **One screen, no scrolling** above 760 × 420: the board on the left, choices on the right.
+- The scan highlight is drawn on the Unity board too, round the highlighted column.
+- The rival waits while the menu is open.
+- Describe board (whole board) and Review a column (one column, bottom up), with stones named.
+- High contrast, large text, clear-print headings and the hub's highlight colour.
 
-The Unity canvas is treated as an image; HTML buttons and review text are the planned equivalent for the board. Speech synthesis is optional and not a screen-reader substitute. The browser wrapper and Unity message bridge have not been tested together in an actual Unity build.
+## Still to do
+
+- Physical switch, screen-reader and both live hubs: none tested yet.
+- Benny's hub: not looked at.
+- `keyboardNavigation` is not advertised; Tab and Enter work, but the hub's keyboard mode is not
+  implemented.
+- High contrast only greys the canvas; Unity has no high-contrast board yet.
+- When one move makes two fours, Unity scores only the first it finds (open product question).
+- The game must be on a public GitHub Pages site under the owner's account before the hub can list it.
 
 References:
 - https://github.com/southernadd-cmyk/switch/blob/main/accessibility.md
 - https://github.com/southernadd-cmyk/switch/blob/main/docs/PROTOCOL.md
-- https://github.com/NARBEHOUSE/Benny-s-Accessibility-Hub-2.0
