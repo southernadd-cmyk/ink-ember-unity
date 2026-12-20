@@ -22,7 +22,7 @@ namespace InkEmber
         public Tuning tuning = new Tuning();
 
         const float Spot = 1f;                 // distance between neighbouring spots
-        const float DiscRadius = 0.4f, DiscHeight = 0.26f, Layer = 0.6f;
+        const float DiscRadius = 0.44f, DiscHeight = 0.3f, Layer = 0.62f;
         static readonly Color Ink = new Color(0.13f, 0.12f, 0.1f);
         static readonly Color PaperColour = new Color(0.96f, 0.93f, 0.86f);
         static readonly Color YouColour = new Color(0.17f, 0.18f, 0.16f);
@@ -31,6 +31,7 @@ namespace InkEmber
         static readonly Color RivalStone = new Color(0.66f, 0.5f, 0.45f);
         static readonly Color SteamColour = new Color(0.91f, 0.9f, 0.86f);
         static readonly Color Bamboo = new Color(0.78f, 0.66f, 0.43f);
+        static readonly Color PaleBamboo = new Color(0.87f, 0.8f, 0.64f);   // rods and rims: behind the counters, not over them
         static readonly Color Wood = new Color(0.45f, 0.33f, 0.22f);
         static readonly Color LockColour = new Color(0.64f, 0.24f, 0.19f);
         static readonly Color GongColour = new Color(0.86f, 0.64f, 0.2f);
@@ -161,7 +162,7 @@ namespace InkEmber
             shown = new Cell[n];
             slots = new Transform[n];
             ghosts = new Transform[spots]; rings = new Transform[spots]; columns = new Transform[spots]; lids = new Transform[spots];
-            rodMesh = Prism(12, 0.05f, h * Layer + 0.3f, 0f, true);
+            rodMesh = Prism(10, 0.028f, h * Layer + 0.3f, 0f, true);
             columnMesh = flat ? Box(new Vector3(Spot * 0.96f, h * Spot + 0.1f, 0.5f)) : Prism(20, DiscRadius * 1.18f, h * Layer + 0.2f, 0f, true);
 
             float ex = w * Spot / 2f, ez = d * Spot / 2f;
@@ -174,16 +175,20 @@ namespace InkEmber
             {
                 Solid(towerFrame, "Base", Box(new Vector3(w * Spot + 0.7f, 0.2f, d * Spot + 0.7f)), new Vector3(0, -0.1f, 0), Wood, 0.02f);
                 for (int spot = 0; spot < spots; spot++)
-                    Solid(towerFrame, "Rod", rodMesh, TowerSpot(spot) + Vector3.up * (h * Layer + 0.3f) / 2f, Bamboo, 0.012f);
+                    Solid(towerFrame, "Rod", rodMesh, TowerSpot(spot) + Vector3.up * (h * Layer + 0.3f) / 2f, PaleBamboo, 0f);
                 // A bamboo rim at every tray: the steamer baskets.
                 for (int z = 0; z <= h; z++)
                 {
                     float y = z * Layer + (z == 0 ? 0.03f : -0.02f);
-                    Mesh across = Box(new Vector3(w * Spot + 0.12f, 0.06f, 0.06f)), along = Box(new Vector3(0.06f, 0.06f, d * Spot + 0.12f));
-                    Solid(towerFrame, "Rim", across, new Vector3(0, y, -ez - 0.03f), Bamboo, 0.008f);
-                    Solid(towerFrame, "Rim", across, new Vector3(0, y, ez + 0.03f), Bamboo, 0.008f);
-                    Solid(towerFrame, "Rim", along, new Vector3(-ex - 0.03f, y, 0), Bamboo, 0.008f);
-                    Solid(towerFrame, "Rim", along, new Vector3(ex + 0.03f, y, 0), Bamboo, 0.008f);
+                    bool edge = z == 0 || z == h;
+                    float t = edge ? 0.06f : 0.035f;
+                    Color rim = edge ? Bamboo : PaleBamboo;
+                    float line = edge ? 0.008f : 0f;
+                    Mesh across = Box(new Vector3(w * Spot + 0.12f, t, t)), along = Box(new Vector3(t, t, d * Spot + 0.12f));
+                    Solid(towerFrame, "Rim", across, new Vector3(0, y, -ez - 0.03f), rim, line);
+                    Solid(towerFrame, "Rim", across, new Vector3(0, y, ez + 0.03f), rim, line);
+                    Solid(towerFrame, "Rim", along, new Vector3(-ex - 0.03f, y, 0), rim, line);
+                    Solid(towerFrame, "Rim", along, new Vector3(ex + 0.03f, y, 0), rim, line);
                 }
                 // The trays laid flat, for the side-by-side view.
                 for (int z = 0; z < h; z++)
@@ -284,7 +289,7 @@ namespace InkEmber
             Color colour = c.State == CellState.Steaming ? SteamColour
                 : c.State == CellState.Wall ? Wood
                 : c.Owner == Side.You ? (stone ? YouStone : YouColour) : (stone ? RivalStone : RivalColour);
-            Paint(p.mr, colour, 0.02f);
+            Paint(p.mr, colour, 0.032f);
             bool chip = c.Chip != Chip.Plain && c.State != CellState.Wall;
             p.inlay.gameObject.SetActive(chip);
             if (chip) Paint(p.inlayRenderer, ChipColour(c.Chip), 0.01f);
@@ -513,16 +518,28 @@ namespace InkEmber
             {
                 cam.orthographic = false;
                 cam.fieldOfView = 30f;
-                float ex = width * Spot / 2f + 0.5f, ez = depth * Spot / 2f + 0.5f;
-                float ey = (flat ? height * Spot : height * Layer) / 2f + 0.55f;
-                Vector3 centre = new Vector3(0f, ey - 0.35f, 0f);
-                float radius = Mathf.Sqrt(ex * ex + ey * ey + (flat ? 0.3f : ez * ez));
-                float vHalf = cam.fieldOfView * 0.5f * Mathf.Deg2Rad;
-                float hHalf = Mathf.Atan(Mathf.Tan(vHalf) * aspect);
-                float distance = radius / Mathf.Sin(Mathf.Min(vHalf, hHalf)) * (flat ? 0.9f : 0.86f);
-                Quaternion turn = Quaternion.Euler(flat ? 8f : 27f, (flat ? 0f : 28f) + yaw, 0f);
-                cam.transform.position = centre + turn * new Vector3(0f, 0f, -distance);
+                // The box the camera must show: the tower and its labels.
+                float ex = width * Spot / 2f + 0.75f, ez = flat ? 0.6f : depth * Spot / 2f + 0.75f;
+                float top = (flat ? height * Spot : height * Layer) + 0.5f, bottom = -0.5f;
+                Vector3 centre = new Vector3(0f, (top + bottom) / 2f, 0f);
+                Quaternion turn = Quaternion.Euler(flat ? 8f : 30f, (flat ? 0f : 28f) + yaw, 0f);
                 cam.transform.rotation = turn;
+                // Halve the gap between "fits" and "doesn't" until it's tight (8 corners, a few times a frame).
+                float near = 1f, far = 80f;
+                for (int k = 0; k < 14; k++)
+                {
+                    float mid = (near + far) / 2f;
+                    cam.transform.position = centre + turn * new Vector3(0f, 0f, -mid);
+                    bool fits = true;
+                    for (int c = 0; c < 8 && fits; c++)
+                    {
+                        Vector3 corner = new Vector3((c & 1) == 0 ? -ex : ex, (c & 2) == 0 ? bottom : top, (c & 4) == 0 ? -ez : ez);
+                        Vector3 v = cam.WorldToViewportPoint(corner);
+                        fits = v.z > 0f && v.x > 0.03f && v.x < 0.97f && v.y > 0.03f && v.y < 0.97f;
+                    }
+                    if (fits) far = mid; else near = mid;
+                }
+                cam.transform.position = centre + turn * new Vector3(0f, 0f, -far);
             }
             FitBackground();
         }

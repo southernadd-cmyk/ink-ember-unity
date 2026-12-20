@@ -45,7 +45,7 @@ html.hc #unity-canvas { filter: grayscale(1) contrast(1.4); }
 .spot-row.scan-hi { box-shadow: 0 0 0 3px var(--paper), 0 0 0 8px var(--highlight); background: var(--paper-deep); }
 #columns[hidden] { display: none; }
 .col { font: inherit; font-weight: 800; font-size: 1.15rem; min-height: 58px; color: var(--ink); background: var(--paper); border: 3px solid var(--ink); border-radius: 12px 9px 13px 8px; cursor: pointer; }
-.col:disabled { opacity: .4; cursor: default; }
+.col:disabled, .btn:disabled { opacity: .4; cursor: default; }
 
 /* Side panel and choices */
 #side { flex: 0 1 21em; min-width: 15em; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
