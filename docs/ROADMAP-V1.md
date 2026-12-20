@@ -1,0 +1,106 @@
+# Ink & Ember: from v0.1 to v1
+
+v0.1 is what's live now (December 2026). It has:
+- the rules engine;
+- three rivals;
+- seven chips, the seal and the line choice;
+- switch and screen-reader play through the HTML layer;
+- placeholder art drawn with Unity's debug GUI.
+
+This document sets the bar for v1 and the order of work to get there. It builds on
+[IMPROVEMENT-PLAN.md](IMPROVEMENT-PLAN.md) (design) and [MARKET-SCAN.md](MARKET-SCAN.md) (where the gap is).
+
+## What "AAA quality" means here
+
+AAA normally means the budget and team of a large studio. We can't match a large studio's content volume, and we
+shouldn't try. We *can* match AAA **finish**:
+- **No placeholders.** Every art, sound, animation and line of text is final.
+- **Everything responds.** Every action gets an immediate, readable, satisfying response.
+- **Depth.** The strategy keeps rewarding players for months.
+- **Accessibility on par with the best in the industry.**
+
+The scope stays small and the finish is total.
+
+Benchmarks: the polish and readability of the best small-team strategy roguelites, and the accessibility depth of
+current first-party console titles. The Xbox Accessibility Guidelines and the Game Accessibility Guidelines
+(advanced tier) are the yardsticks.
+
+## The v1 bar, pillar by pillar
+
+Each line is a test v1 must pass, not an aspiration.
+
+| Pillar | v1 must… | v0.1 today |
+|---|---|---|
+| **Art** | Use final commissioned ink art for the board, counters (yours, the rival's, every chip, stone), backgrounds per board, rival portraits with expressions, and UI frames. Have one consistent brush language, reviewed by a cultural consultant. | Procedural circles, letter marks on chips, one background, one portrait |
+| **Motion** | Animate every state change in 150–400 ms: the drop, ink bleed on landing, a four turning to stone (the signature moment), steam, Gong ring, locks, Ember relighting. Hold each line for a beat. Give every animation a reduced-motion version. | Nothing moves |
+| **Audio** | Have an original score (per evening, intensifying in the final), ~40 sound effects (counter on wood, stone set, wok, steam, gong, crowd), a mix that **ducks for speech**, and separate volume controls. | Silent |
+| **Readability** | Make the board the hero at every window size. Draw no text inside the canvas that the page already shows. Tell counters apart by shape as well as colour. Show locks and forced columns on the board. | Canvas text clipped in narrow windows; title and score drawn twice; small board |
+| **Depth** | Have each rival teach one named idea (threats, forks, parity, zugzwang, tempo, stone use). Keep about 20 chips, each with a clear counter-play. Add recipes (chip pairs). Make runs 30–45 minutes with real route choices. Use self-play balance reports to set targets. | 3 rivals, 7 chips, single matches, no run |
+| **Feel** | Respond to input within 100 ms. Never make the player wait without showing why. Allow undo before the rival moves (with an assist toggle). Offer a hint ("Tea") that explains *why*. | Fixed 2 s rival pause; no undo or hints |
+| **Accessibility** | Be fully playable with 1 switch, 2 switches, keyboard, touch, mouse, screen reader, and speech alone. Make the audio cues spatial or per-column (a rising pitch per row). Offer colour-blind-safe palettes, adjustable timing everywhere, and a story or relaxed mode. Test with ≥5 switch users and ≥3 screen-reader users before release. | Switch and screen-reader layer works; untested with real users; no audio cues |
+| **Writing & world** | Give every customer a voice and a reason to sit down. Write evening intros and endings, a consistent tone, and a cultural review of the Beijing setting. Ship English and Simplified Chinese. | Rules text only |
+| **Tech** | Load in < 10 s on a 20 Mbps link (compressed build < 25 MB). Run at 60 fps on a mid-range Chromebook or iPad. Show zero console errors. Make saves versioned and migrated. Run engine and page tests, plus a nightly self-play soak, in CI. | No compression, no performance budget, saves not versioned |
+| **Release** | Pass a physical switch test in the hub before `hubs.switch: true`. Ship a cover, a trailer and a description that lead with "the board remembers" and switch access. | Hidden from the hub |
+
+## Three things that block AAA, and must be settled first
+
+1. **A local Unity editor.**
+   - Every visual change currently takes a 9-minute CI build. That's fine for rules, but impossible for animation and feel work, which needs hundreds of small tweaks a day.
+   - This PC has 6.4 GB free; Unity 6 with the Web module needs about 15 GB.
+   - Fix: free or add disk space, or use another machine.
+2. **People and budget for art and audio.**
+   - Final ink art, music and sound can't be faked to an AAA standard. Generated or placeholder art would undercut the very thing the game sells.
+   - Needed: an ink artist (or a style the user paints), a composer and sound designer, a cultural consultant, and paid switch and screen-reader playtesters.
+   - Fix: decide the budget and who is available.
+3. **Replace the debug GUI with a real renderer.**
+   - The board is drawn with Unity's IMGUI, which can't animate, layer or scale properly.
+   - v0.2 rebuilds it: URP 2D, sprites, a board scene, an animation layer driven by engine events, and the ink shader from the improvement plan.
+   - The HTML layer stays as the accessible interface, and the canvas stops drawing text.
+
+## Milestones
+
+Each one ends with a playable build at the Pages address and a check against the bar above.
+
+**v0.2: Foundations (technical).**
+- Local editor.
+- Replace IMGUI with URP 2D sprites, plus a board scene that scales to any window.
+- The engine emits events (dropped, landed, line, stoned, steamed, locked) and animations play them.
+- Compression on, and a performance budget measured in CI.
+- Versioned saves.
+- A self-play balance report (win rates per rival and chip, match length) in CI.
+- Placeholder art still allowed, but in the final shapes and sizes.
+
+**v0.3: One evening at final quality (the quality gate).**
+- One board (Courtyard), three rivals, six chips, final art and audio for exactly that slice, every animation, full accessibility, and the tone settled.
+- External playtests: switch users, screen-reader users, and strategy players.
+- **This milestone proves AAA finish on a small scope before any content is scaled up.** If it doesn't feel AAA here, more content won't fix it.
+
+**v0.4: The run.**
+- Three evenings plus the Night Market final.
+- Between matches: choose the next customer, cook a recipe (chip upgrades), take on a challenge.
+- Six rivals, six boards, about 20 chips, recipes.
+- Meta-progression: the shop grows, new recipes and customers unlock.
+- Key-moment replay.
+
+**v0.5: Content complete and balanced.**
+- All writing.
+- Balance tuned against self-play targets.
+- Difficulty and assist options.
+- Daily "Tasting menu" puzzle.
+
+**v0.6: Beta.**
+- Simplified Chinese.
+- Browser and device matrix.
+- Performance pass.
+- Full accessibility audit.
+- Closed playtest with the hub's players.
+
+**v1.0: Release.**
+- Physical switch test in the hub, then listing (`hubs.switch: true`).
+- Cover, trailer, description.
+
+## Decisions needed from the user
+- **Budget and people:** artist, composer and sound designer, consultant, testers. The bar depends on it.
+- **Machine:** disk space for a local Unity editor.
+- **Tone:** still open from the improvement plan. Needed by v0.3.
+- **Platforms:** browser and hub only, or also a store release (Steam or itch) at v1? This affects scope and the performance targets.
