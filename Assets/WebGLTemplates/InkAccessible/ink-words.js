@@ -35,8 +35,8 @@
 
   const RIVALS = [
     { id: 'regular', name: 'The Regular', teaches: 'Learns threats and blocks. Makes the odd mistake.' },
-    { id: 'rider', name: 'The Delivery Rider', teaches: 'Plays fast and attacks: watch for two threats at once. Carries a Chilli.' },
-    { id: 'chef', name: 'The Neighbouring Chef', teaches: 'Patient, and plays for the odd and even layers. Carries a Spark and a seal.' },
+    { id: 'rider', name: 'The Delivery Rider', teaches: 'Plays fast and attacks: watch for two threats at once.' },
+    { id: 'chef', name: 'The Neighbouring Chef', teaches: 'Patient, and plays for the odd and even layers.' },
   ];
 
   const BOARDS = [

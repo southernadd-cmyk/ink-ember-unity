@@ -23,9 +23,15 @@ namespace InkEmber
         private bool paused, rivalThinking, justScored;
         private string message = "";
 
+        // Chips and seals are out of play for now: the tower is enough to learn. The rules still know them
+        // (and the tests still cover them); set this to bring them back for both sides.
+        private const bool ChipsInPlay = false;
+        private static readonly Dictionary<Chip, int> NoChips = new Dictionary<Chip, int>();
+
         // The player's kit for the first slice (docs/IMPROVEMENT-PLAN.md §6 step 3).
         private static Dictionary<Chip, int> PlayerKit()
         {
+            if (!ChipsInPlay) return NoChips;
             return new Dictionary<Chip, int> { { Chip.Chilli, 1 }, { Chip.Gong, 1 }, { Chip.Steamer, 1 }, { Chip.Ember, 1 } };
         }
 
@@ -80,10 +86,12 @@ namespace InkEmber
         {
             rival = style;
             board = boardId == "tower5" || boardId == "flat" ? boardId : "tower4";
-            if (board == "tower5") match = MatchState.New(PlayerKit(), style.Kit, Side.You, 5, 5, 3, 1, 5);
-            else if (board == "flat") match = MatchState.New(PlayerKit(), style.Kit, Side.You, 7, 8, 2, 1, 1);
-            else match = MatchState.New(PlayerKit(), style.Kit, Side.You, 4, 4, 2, 1, 4);
-            match.Seals[2] = style.Seals;
+            var rivalKit = ChipsInPlay ? style.Kit : NoChips;
+            int seals = ChipsInPlay ? 1 : 0;
+            if (board == "tower5") match = MatchState.New(PlayerKit(), rivalKit, Side.You, 5, 5, 3, seals, 5);
+            else if (board == "flat") match = MatchState.New(PlayerKit(), rivalKit, Side.You, 7, 8, 2, seals, 1);
+            else match = MatchState.New(PlayerKit(), rivalKit, Side.You, 4, 4, 2, seals, 4);
+            match.Seals[2] = ChipsInPlay ? style.Seals : 0;
         }
 
         private static string BoardOf(MatchState s)
@@ -223,6 +231,10 @@ namespace InkEmber
             if (parts.Length != 2) return;
             MatchState loaded = MatchState.Load(parts[1]);
             if (loaded == null) return;
+            if (!ChipsInPlay)                       // a game saved while chips were in play: carry on without them
+            {
+                for (int side = 1; side <= 2; side++) { Array.Clear(loaded.Charges[side], 0, loaded.Charges[side].Length); loaded.Seals[side] = 0; }
+            }
             StopAllCoroutines();
             rivalThinking = false;
             rival = RivalStyle.ById(parts[0]);

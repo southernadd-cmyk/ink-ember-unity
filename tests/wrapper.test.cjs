@@ -139,7 +139,8 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
   d.window.close();
 });
 
-test('chips: the hand of tiles readies a chip, shows only its columns, and puts it back', () => {
+// Chips and seals are out of play for now (CHIPS_IN_PLAY in ink-access.js); these come back with them.
+test.skip('chips: the hand of tiles readies a chip, shows only its columns, and puts it back', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
   choice('New game').click(); choice('The Regular').click(); choice('The flat board').click();
@@ -168,7 +169,7 @@ test('chips: the hand of tiles readies a chip, shows only its columns, and puts 
   d.window.close();
 });
 
-test('scanning onto a chip tile lights every spot it can go', async () => {
+test.skip('scanning onto a chip tile lights every spot it can go', async () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
   choice('New game').click(); choice('The Regular').click(); choice('The flat board').click();

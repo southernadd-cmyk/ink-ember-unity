@@ -162,8 +162,10 @@
     ember: '<path d="M24 6c3 7 12 11 12 22a12 12 0 0 1-24 0c0-6 3-9 5-12 1 4 3 6 5 6-2-6 0-11 2-16z" fill="#d4502c" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M24 40c-4 0-6-3-5-7 1 2 3 3 4 2-1-3 1-6 3-8 1 4 4 6 3 9-1 2-3 4-5 4z" fill="#f2c14e"/>',
     seal: '<rect x="10" y="12" width="28" height="28" rx="3" fill="#b83a24" stroke="currentColor" stroke-width="2.2"/><path d="M17 20h14M24 20v13M17 33h14M18 26h12" stroke="#f3ead8" stroke-width="2.4" stroke-linecap="round"/>',
   };
+  // Chips and seals are out of play for now (Unity deals none); the hand comes back with them.
+  const CHIPS_IN_PLAY = false;
   function handTiles() {
-    if (!game || !yourTurn() || game.choices.length) return [];
+    if (!CHIPS_IN_PLAY || !game || !yourTurn() || game.choices.length) return [];
     const kinds = W.moveKinds(game), tiles = [];
     const tile = (kind, name, count, summary) => {
       const usable = kinds.has(kind), on = armed === kind;
@@ -208,7 +210,7 @@
     const first = choices.find(c => !c.disabled);
     show({
       id: 'row', board: true, title: 'Row ' + letter(y), say: 'Row ' + letter(y) + '.', keepId: keepId || (first ? first.id : null),
-      paragraphs: ['Row ' + letter(y) + ', counting from the front. Choose a spot: your ' + (armed === 'plain' ? 'counter' : kindName(armed)) + ' falls to the lowest empty tray.', { text: W.kitWords(game), className: 'note' }],
+      paragraphs: ['Row ' + letter(y) + ', counting from the front. Choose a spot: your ' + (armed === 'plain' ? 'counter' : kindName(armed)) + ' falls to the lowest empty tray.'].concat(CHIPS_IN_PLAY ? [{ text: W.kitWords(game), className: 'note' }] : []),
       choices,
     });
   }
@@ -515,7 +517,7 @@
     ['Stone', ['A scoring four turns to stone. Stones stay in the tower, but they can\'t be part of another line, so they block lines through them.', 'If the tower fills up, whoever has more lines wins. Equal lines is a draw.']],
     ['Naming spots', ['Spots are named like a map: a letter for the row, A at the front, and a number from the left. So B3 is the second row back, third from the left.', 'To play, choose a row, then a spot in that row. Each choice lights up on the tower. Back to rows takes you back.']],
     ['Seeing the tower', ['Beside the tower are two flat views: from above, which shows the top counter of every stack, and from the front. Turn the tower turns all three a quarter at a time, or lays the trays out side by side.', 'Describe board reads the tower tray by tray. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
-    ['Chips and seals', ['Some counters are chips with a one-off effect: Chilli and Spark lock a spot, Gong forces the next move, Steamer turns into yours a turn later, and Ember brings one of your stones back to life.', 'Your hand sits beside the board on your turn: Plain, each chip you hold and your seals. Choose one to ready it; the board lights where it can go. Then choose its spot. Choose it again, or Plain, to put it back. A seal locks a spot that holds one of your stones, and uses your turn.']],
+    ...(CHIPS_IN_PLAY ? [['Chips and seals', ['Some counters are chips with a one-off effect: Chilli and Spark lock a spot, Gong forces the next move, Steamer turns into yours a turn later, and Ember brings one of your stones back to life.', 'Your hand sits beside the board on your turn: Plain, each chip you hold and your seals. Choose one to ready it; the board lights where it can go. Then choose its spot. Choose it again, or Plain, to put it back. A seal locks a spot that holds one of your stones, and uses your turn.']]] : []),
     ['Your switches', ['One switch: the highlight moves by itself. Press Enter to choose. Space pauses the highlight, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses.']],
     ['The flat board', ['The flat board is classic four in a row with seven columns: a gentle start. Lines run across, up or diagonally.', 'Your counters are dark ink; the rival\'s are red. Stones are square and paler.']],
   ];
