@@ -208,7 +208,7 @@ test('the menu pauses the rival; Continue restores the saved game into Unity', (
   choice('Continue game').click();
   assert.deepEqual(calls.find(c => c[0] === 'LoadState'), ['LoadState', save]);
   assert.equal(q('screen-title').textContent, 'Your turn');
-  assert.match(q('score').textContent, /you 1/);
+  assert.match(q('score').textContent, /You 1/);
   choice('Menu').click();
   assert.deepEqual(calls[calls.length - 1], ['SetPaused', '1']);
   choice('Resume').click();

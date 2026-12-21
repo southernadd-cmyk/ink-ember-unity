@@ -64,6 +64,7 @@ namespace InkEmber.Editor
                 // Name the build files by their content, so a browser never mixes a cached file from an
                 // older build with newer code (that crashed on load: "memory access out of bounds").
                 PlayerSettings.WebGL.nameFilesAsHashes = true;
+                PlayerSettings.SplashScreen.show = false;          // no black splash before the painting
                 string output = Path.GetFullPath("build/WebGL");
                 Directory.CreateDirectory(output);
                 BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

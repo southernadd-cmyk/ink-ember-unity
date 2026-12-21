@@ -232,7 +232,7 @@
     current = spec;
     $('columns').hidden = true;
     $('score').hidden = !spec.board;
-    if (spec.board && game) $('score').textContent = 'Lines: you ' + game.playerScore + ' · rival ' + game.rivalScore + ' · first to ' + game.target;
+    if (spec.board && game) $('score').textContent = 'You ' + game.playerScore + ' · Rival ' + game.rivalScore + ' · first to ' + game.target;
     $('screen-title').textContent = spec.title;
     document.title = spec.title === 'Ink & Ember' ? spec.title : spec.title + ' · Ink & Ember';
     $('body').replaceChildren(...(spec.paragraphs || []).map(t => {
@@ -248,8 +248,8 @@
       return { id: c.id, label: c.label, speak: c.speak, spots: c.spots, mark: c.mark, el: b, disabled: !!c.disabled, activate: () => c.act() };
     });
     box.replaceChildren(...side.map(i => i.el));
-    box.classList.toggle('many', side.length > 7);
-    box.style.gridTemplateRows = side.length > 7 ? 'repeat(' + Math.ceil(side.length / 2) + ', auto)' : '';
+    box.classList.toggle('many', side.length > 10);
+    box.style.gridTemplateRows = side.length > 10 ? 'repeat(' + Math.ceil(side.length / 2) + ', auto)' : '';
     const hand = (spec.hand || []).map(t => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'tile'; b.disabled = t.disabled;
