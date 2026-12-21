@@ -524,6 +524,11 @@ namespace InkEmber
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = PaperColour;
             cam.nearClipPlane = 0.1f; cam.farClipPlane = 300f;
+            // Beside the 3D tower: a view from above and a view from the front (not for the flat board
+            // or the trays laid out, which are flat views already).
+            bool insets = !flat && mode == Mode.Tower;
+            cam.rect = insets ? new Rect(0f, 0f, InsetSplit, 1f) : new Rect(0f, 0f, 1f, 1f);
+            cam.depth = 0;
             float aspect = Mathf.Max(0.3f, cam.aspect);
             if (mode == Mode.Trays && !flat)
             {
@@ -562,6 +567,94 @@ namespace InkEmber
             }
             FitBackground();
             FitGrain();
+            Insets(insets);
+        }
+
+        // ── Views from above and from the front ─────────────────
+        const float InsetSplit = 0.64f;          // the 3D view's share of the width
+        const int PaperLayer = 31;               // the main view's paper and grain, which the insets leave out
+        static readonly Color InsetPaper = new Color(0.94f, 0.91f, 0.83f);
+        Camera topCam, sideCam;
+
+        void Insets(bool on)
+        {
+            if (topCam == null) { topCam = MakeInset("From above"); sideCam = MakeInset("From the front"); }
+            topCam.enabled = sideCam.enabled = on;
+            if (!on) return;
+            topCam.rect = new Rect(InsetSplit, 0.5f, 1f - InsetSplit, 0.5f);
+            sideCam.rect = new Rect(InsetSplit, 0f, 1f - InsetSplit, 0.5f);
+            float ex = width * Spot / 2f + 0.35f, ez = depth * Spot / 2f + 0.35f, top = height * Layer + 0.2f;
+            float across = Mathf.Max(ex, ez);
+            // Both turn with the tower, so the front of the 3D view is the bottom of the view from above
+            // and the face of the view from the front.
+            topCam.transform.rotation = Quaternion.Euler(90f, yaw, 0f);
+            topCam.transform.position = new Vector3(0f, 40f, 0f);
+            topCam.orthographicSize = Mathf.Max(across, across / Mathf.Max(0.3f, topCam.aspect)) + 0.75f;
+            sideCam.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            sideCam.transform.position = new Vector3(0f, top / 2f - 0.15f, 0f) + sideCam.transform.rotation * new Vector3(0f, 0f, -40f);
+            sideCam.orthographicSize = Mathf.Max((top + 0.5f) / 2f, across / Mathf.Max(0.3f, sideCam.aspect)) + 0.6f;
+        }
+
+        Camera MakeInset(string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var c = go.AddComponent<Camera>();
+            c.orthographic = true;
+            c.clearFlags = CameraClearFlags.SolidColor;
+            c.backgroundColor = InsetPaper;
+            c.nearClipPlane = 0.1f; c.farClipPlane = 100f;
+            c.depth = 1;
+            c.cullingMask = ~(1 << PaperLayer);
+            return c;
+        }
+
+        // Frames, titles and spot names for the two small views.
+        void InsetLabels()
+        {
+            if (topCam == null || !topCam.enabled) return;
+            if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
+            float ex = width * Spot / 2f, ez = depth * Spot / 2f;
+            foreach (Camera c in new[] { topCam, sideCam })
+            {
+                Rect px = c.pixelRect;
+                var r = new Rect(px.x, Screen.height - px.y - px.height, px.width, px.height);
+                Color was = GUI.color;
+                GUI.color = Ink;
+                GUI.DrawTexture(new Rect(r.x, r.y, 2f, r.height), white);
+                GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 2f), white);
+                GUI.color = was;
+                int before = labelStyle.fontSize;
+                labelStyle.fontSize = Mathf.Max(10, Mathf.RoundToInt(before * 0.62f));
+                labelStyle.alignment = TextAnchor.UpperLeft;
+                labelStyle.normal.textColor = Ink;
+                GUI.Label(new Rect(r.x + 8f, r.y + 4f, r.width - 12f, 30f), c == topCam ? "From above" : "From the front", labelStyle);
+                labelStyle.alignment = TextAnchor.MiddleCenter;
+                labelStyle.fontSize = before;
+            }
+            // From above: letters down the side, numbers along the front.
+            for (int y = 0; y < depth; y++) InsetLabel(topCam, new Vector3(-ex - 0.4f, 0f, (y - (depth - 1) / 2f) * Spot), ((char)('A' + y)).ToString());
+            for (int x = 0; x < width; x++) InsetLabel(topCam, new Vector3((x - (width - 1) / 2f) * Spot, 0f, -ez - 0.4f), (x + 1).ToString());
+            // From the front: whichever names run across the face it shows, and the trays up the side.
+            bool numbers = quarter % 2 == 0;
+            int n = numbers ? width : depth;
+            for (int k = 0; k < n; k++)
+            {
+                Vector3 at = numbers ? new Vector3((k - (width - 1) / 2f) * Spot, -0.5f, 0f) : new Vector3(0f, -0.5f, (k - (depth - 1) / 2f) * Spot);
+                InsetLabel(sideCam, at, numbers ? (k + 1).ToString() : ((char)('A' + k)).ToString());
+            }
+            Vector3 left = sideCam.transform.right * -(Mathf.Max(ex, ez) + 0.45f);
+            for (int z = 0; z < height; z++) InsetLabel(sideCam, left + Vector3.up * (z * Layer + Layer / 2f), (z + 1).ToString());
+        }
+
+        void InsetLabel(Camera c, Vector3 world, string text)
+        {
+            Vector3 sp = c.WorldToScreenPoint(root.TransformPoint(world));
+            int before = labelStyle.fontSize;
+            labelStyle.fontSize = Mathf.Max(10, Mathf.RoundToInt(before * 0.6f));
+            labelStyle.normal.textColor = Ink;
+            GUI.Label(new Rect(sp.x - 30f, Screen.height - sp.y - 14f, 60f, 28f), text, labelStyle);
+            labelStyle.fontSize = before;
         }
 
         // Paper fibres over everything, multiplied in, right in front of the camera.
@@ -575,6 +668,7 @@ namespace InkEmber
                 var go = new GameObject("Grain");
                 go.AddComponent<MeshFilter>().sharedMesh = quadMesh;
                 go.AddComponent<MeshRenderer>().sharedMaterial = grainInstance;
+                go.layer = PaperLayer;
                 grainCover = go.transform;
             }
             grainCover.SetParent(cam.transform, false);
@@ -651,6 +745,7 @@ namespace InkEmber
                 var go = new GameObject("Paper");
                 go.AddComponent<MeshFilter>().sharedMesh = quadMesh;
                 go.AddComponent<MeshRenderer>().sharedMaterial = paperInstance;
+                go.layer = PaperLayer;
                 background = go.transform;
             }
             background.SetParent(cam.transform, false);
@@ -717,6 +812,7 @@ namespace InkEmber
                 HighlightTag();
                 return;
             }
+            InsetLabels();
             // Numbers on the front and back edges, letters on both sides, so they read from any turn.
             for (int x = 0; x < width; x++)
             {
@@ -768,7 +864,7 @@ namespace InkEmber
             Vector2 size = labelStyle.CalcSize(new GUIContent(highlightLabel));
             float pad = labelStyle.fontSize * 0.45f;
             var r = new Rect(sp.x - size.x / 2f - pad, Screen.height - sp.y - size.y / 2f - pad * 0.4f, size.x + pad * 2f, size.y + pad * 0.8f);
-            r.x = Mathf.Clamp(r.x, 4f, Screen.width - r.width - 4f);
+            r.x = Mathf.Clamp(r.x, 4f, cam.pixelRect.width - r.width - 4f);   // within the 3D view
             r.y = Mathf.Clamp(r.y, 4f, Screen.height - r.height - 4f);
             Color was = GUI.color;
             GUI.color = Ink;
