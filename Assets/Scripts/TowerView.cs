@@ -33,7 +33,9 @@ namespace InkEmber
         static readonly Color Bamboo = new Color(0.8f, 0.69f, 0.47f);
         static readonly Color PaleBamboo = new Color(0.87f, 0.8f, 0.64f);   // rods and rims: behind the counters, not over them
         static readonly Color Wood = new Color(0.66f, 0.5f, 0.3f);
-        static readonly Color PlinthStone = new Color(0.64f, 0.62f, 0.57f);    // the pagoda's plinth
+        // The pagoda's plinth and base: a lighter, warmer wood than the timber posts, so it reads apart from the frame.
+        static readonly Color PlinthWood = new Color(0.62f, 0.45f, 0.29f);
+        static readonly Color BaseWood = new Color(0.72f, 0.55f, 0.37f);
         static readonly Color Timber = new Color(0.36f, 0.26f, 0.18f);   // its posts, outer floors and eaves
         static readonly Color LockColour = new Color(0.64f, 0.24f, 0.19f);
         static readonly Color GongColour = new Color(0.86f, 0.64f, 0.2f);
@@ -182,8 +184,8 @@ namespace InkEmber
             {
                 // A garden pagoda: a stone plinth, timber posts at the corners, and a floor at every level whose
                 // eaves lift at the corners. Inner floors stay pale and thin so they never hide the counters.
-                Solid(towerFrame, "Plinth", Box(new Vector3(w * Spot + 1.1f, 0.16f, d * Spot + 1.1f)), new Vector3(0, -0.28f, 0), PlinthStone, 0.035f);
-                Solid(towerFrame, "Base", Box(new Vector3(w * Spot + 0.7f, 0.2f, d * Spot + 0.7f)), new Vector3(0, -0.1f, 0), PlinthStone, 0.035f);
+                Solid(towerFrame, "Plinth", Box(new Vector3(w * Spot + 1.1f, 0.16f, d * Spot + 1.1f)), new Vector3(0, -0.28f, 0), PlinthWood, 0.035f);
+                Solid(towerFrame, "Base", Box(new Vector3(w * Spot + 0.7f, 0.2f, d * Spot + 0.7f)), new Vector3(0, -0.1f, 0), BaseWood, 0.035f);
                 for (int spot = 0; spot < spots; spot++)
                     Solid(towerFrame, "Rod", rodMesh, TowerSpot(spot) + Vector3.up * (h * Layer) / 2f, PaleBamboo, 0.02f);
                 Mesh post = Box(new Vector3(0.09f, h * Layer + 0.06f, 0.09f));
