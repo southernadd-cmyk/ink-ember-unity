@@ -1035,6 +1035,45 @@ namespace InkEmber
             labelStyle.fontSize = before;
         }
 
+        // Brushed paper dabs for labels: an uneven rounded shape of paper, with an ink rim that is heavy on
+        // one side and dry (broken) on the other, like a quick brush ring. Made once, in three variants.
+        Texture2D[] dabs;
+        Texture2D Dab(int variant)
+        {
+            if (dabs == null) dabs = new Texture2D[3];
+            if (dabs[variant] != null) return dabs[variant];
+            const int W = 96, H = 64;
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[W * H];
+            var rng = new System.Random(17 + variant * 101);
+            float p1 = (float)rng.NextDouble() * 6.28f, p2 = (float)rng.NextDouble() * 6.28f, p3 = (float)rng.NextDouble() * 6.28f;
+            float heavy = (float)rng.NextDouble() * 6.28f;     // the side the brush pressed hardest
+            Color32 paper = PaperColour, ink = Ink;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W * 2f - 1f, v = (y + 0.5f) / H * 2f - 1f;
+                    float ang = Mathf.Atan2(v, u);
+                    float d = Mathf.Pow(Mathf.Pow(Mathf.Abs(u), 3.2f) + Mathf.Pow(Mathf.Abs(v), 3.2f), 1f / 3.2f);
+                    float edge = 0.9f + 0.035f * Mathf.Sin(ang * 3f + p1) + 0.025f * Mathf.Sin(ang * 7f + p2) + 0.015f * Mathf.Sin(ang * 13f + p3);
+                    float press = 0.5f + 0.5f * Mathf.Cos(ang - heavy);            // 1 on the heavy side, 0 opposite
+                    float rim = 0.05f + 0.09f * press;
+                    Color32 c = new Color32(0, 0, 0, 0);
+                    if (d < edge - rim) c = new Color32(paper.r, paper.g, paper.b, 240);
+                    else if (d < edge)
+                    {
+                        // Dry brush: streaks where the bristles skipped, more of them on the light side.
+                        float streak = Mathf.PerlinNoise(ang * 9f + variant * 5f, d * 14f);
+                        bool skip = streak > 0.45f + 0.4f * press;
+                        c = skip ? new Color32(paper.r, paper.g, paper.b, 200) : new Color32(ink.r, ink.g, ink.b, (byte)(150 + 90 * press));
+                    }
+                    px[y * W + x] = c;
+                }
+            t.SetPixels32(px);
+            t.Apply();
+            return dabs[variant] = t;
+        }
+
         // A label in the scene. tag: on a small paper tag with an ink edge, so it reads over the cage and the wash.
         // rightAlign: the tag ends at the point instead of centring on it (floor numbers, left of the post).
         void Label(Vector3 world, string text, float size = 1f, bool tag = false, bool rightAlign = false)
@@ -1048,19 +1087,20 @@ namespace InkEmber
                 if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
                 Vector2 m = labelStyle.CalcSize(new GUIContent(text));
                 // Sized from the font size, not CalcSize's height: Kalam's tall line box made square tags.
-                float h = labelStyle.fontSize * 1.3f;
-                float w = Mathf.Max(m.x + labelStyle.fontSize * 0.5f, h);
+                float h = labelStyle.fontSize * 1.45f;
+                float w = Mathf.Max(m.x + labelStyle.fontSize * 0.8f, h * 1.1f);
                 float x0 = rightAlign ? sp.x - w : sp.x - w / 2f;
                 x0 = Mathf.Clamp(x0, 4f, Screen.width - w - 4f);   // never off the edge of the screen
                 var box = new Rect(x0, Screen.height - sp.y - h / 2f, w, h);
-                Color was = GUI.color;
-                GUI.color = new Color(Ink.r, Ink.g, Ink.b, 0.7f);
-                GUI.DrawTexture(new Rect(box.x - 1.5f, box.y - 1.5f, box.width + 3f, box.height + 3f), white);
-                GUI.color = new Color(PaperColour.r, PaperColour.g, PaperColour.b, 0.95f);
-                GUI.DrawTexture(box, white);
-                GUI.color = was;
+                // A painted paper dab, not a box: one of three brushed shapes, tilted a little, chosen by the text.
+                int h0 = 0; foreach (char ch in text) h0 = h0 * 31 + ch;
+                h0 &= 0x7fffffff;
+                Matrix4x4 m0 = GUI.matrix;
+                GUIUtility.RotateAroundPivot(((h0 % 7) - 3) * 1.3f, box.center);
+                GUI.DrawTexture(new Rect(box.x - h * 0.12f, box.y - h * 0.1f, box.width + h * 0.24f, box.height + h * 0.2f), Dab(h0 % 3));
                 labelStyle.normal.textColor = Ink;
                 GUI.Label(box, text, labelStyle);
+                GUI.matrix = m0;
                 labelStyle.fontSize = before;
                 return;
             }

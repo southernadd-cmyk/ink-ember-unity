@@ -182,13 +182,14 @@ html.hc #score::before { background: #fff; }
   #hud-note:empty { display: none; }
 
   #app.board #side { position: static; transform: none; width: auto; max-height: none; overflow: visible; padding: 0; background: none; box-shadow: none; }
-  #app.board #screen-title { position: absolute; z-index: 3; left: 50%; top: 2.4vh; transform: translateX(-50%); white-space: nowrap;
+  /* Banner and status read from the left, just right of the logo and seals. */
+  #app.board #screen-title { position: absolute; z-index: 3; left: calc(2.6vw + max(13.5rem, 15vw)); top: 2.4vh; transform: none; white-space: nowrap;
     padding: .28em 1.3em .5em; color: var(--washi); font-size: clamp(1.8rem, 5.8vh, 3.4rem); line-height: 1.1;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 560 124' preserveAspectRatio='none'%3E%3Cpath d='M60 104C200 92 360 96 520 86' stroke='%23c0442c' stroke-width='12' fill='none' stroke-linecap='round'/%3E%3Cpath d='M10 64C80 26 250 14 400 20C480 24 540 34 552 52C544 76 480 90 390 94C250 100 100 100 16 84Z' fill='%2314110d'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
   #app.board #score { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   /* Under the banner, narrow enough to clear the seals, two lines at most: the full words are spoken,
      and a long read-out opens on the paper card. */
-  #app.board #status { top: calc(2.4vh + clamp(1.8rem, 5.8vh, 3.4rem) * 1.9); bottom: auto; width: min(40em, 46vw); font-size: .95rem; line-height: 1.35; color: #2b261e;
+  #app.board #status { top: calc(2.4vh + clamp(1.8rem, 5.8vh, 3.4rem) * 1.9); bottom: auto; left: calc(2.6vw + max(13.5rem, 15vw)); transform: none; width: min(40em, 46vw); font-size: .95rem; line-height: 1.35; color: #2b261e;
     /* The bottom spacing is a border, not padding: a clamped third line would show through padding. */
     text-align: left; padding: .3em .8em 0; border-bottom: .35em solid rgba(246,239,221,.86); box-sizing: border-box; background: rgba(246,239,221,.86); border-left: 4px solid #c0442c; border-radius: 0 3px 3px 0;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -276,10 +277,16 @@ html.hc #score::before { background: #fff; }
   #trays.playable .cell.here:hover { height: 76%; background: rgba(224,82,58,.35); box-shadow: 0 0 0 4px #c0442c; }
   .cell.last::before { content: ""; position: absolute; inset: 38%; border-radius: 50%; background: var(--washi); }
   /* Row letters and spot numbers: on small paper chips so they read over the wash. */
-  .letters, .numbers { position: absolute; display: flex; font-family: var(--display); font-size: clamp(.85rem, 2.1vh, 1.1rem); line-height: 1; color: var(--sumi); }
+  .letters, .numbers { position: absolute; display: flex; font-family: var(--brush); font-size: clamp(.85rem, 2.1vh, 1.1rem); line-height: 1; color: var(--sumi); }
   .letters { left: -1.9em; top: 4%; bottom: 4%; flex-direction: column; justify-content: space-around; align-items: center; }
   .numbers { left: 4%; right: 4%; bottom: -1.75em; justify-content: space-around; }
-  .letters em, .numbers em { font-style: normal; min-width: 1.25em; padding: .14em .2em .1em; text-align: center; background: rgba(246,239,221,.92); border-radius: 3px; box-shadow: 0 0 0 1.5px rgba(20,17,13,.55); }
+  /* Each on a brushed paper dab (an uneven ring with a heavier stroke on one side), tilted a little
+     differently, so they read as painted marks rather than typed boxes. */
+  .letters em, .numbers em { font-style: normal; min-width: 1.6em; padding: .26em .3em .2em; text-align: center; line-height: 1;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' preserveAspectRatio='none'%3E%3Cpath d='M6 9C12 3 28 2 34 7C39 13 38 28 33 34C26 39 11 38 6 32C2 26 1 15 6 9Z' fill='%23f6efdd' fill-opacity='.94' stroke='%2314110d' stroke-opacity='.55' stroke-width='1.4'/%3E%3Cpath d='M7 10C3 17 3 27 8 33C13 37 22 38 28 36' fill='none' stroke='%2314110d' stroke-opacity='.78' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+  .letters em:nth-child(odd), .numbers em:nth-child(odd) { transform: rotate(-4deg); }
+  .letters em:nth-child(even), .numbers em:nth-child(even) { transform: rotate(3deg); }
+  .letters em:nth-child(3n), .numbers em:nth-child(3n) { transform: rotate(-1deg); }
 
   html.hc #wash { display: none; }
   html.hc #app.board::after { background: #000; }
