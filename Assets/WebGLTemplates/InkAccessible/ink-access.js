@@ -121,7 +121,7 @@
     if (!s.playerTurn) armed = 'plain';
     $('status').textContent = s.message;
     if (waiting) { waiting = false; armed = 'plain'; showPlay({ say: s.message }); return; }   // a new or restored game opens the board
-    if (!current || !['play', 'row', 'chips', 'target', 'line'].includes(current.id)) return;   // in the menu: the status line keeps up quietly
+    if (!current || !['play', 'row', 'target', 'line'].includes(current.id)) return;   // in the menu: the status line keeps up quietly
     const firstOfTurn = s.playerTurn && (!before || !before.playerTurn || (s.choices.length > 0) !== (before.choices.length > 0));
     if (firstOfTurn) showPlay({ say: s.message });
     else showPlay({ redraw: true, say: s.message });
@@ -147,6 +147,47 @@
   function spotChoice(c) {
     return { id: 'c' + c, label: spotLabel(c), spots: [c], mark: tower() ? W.spotCode(game, c) : 'COLUMN ' + (c + 1), disabled: !openSpots()[c], act: () => play(c) };
   }
+  // ── Your hand ─────────────────────────────────────────────
+  // A tile for the plain counter, each chip and the seal. Choosing one readies it (choose it again, or
+  // Plain, to put it back); the rows then count only the spots it can go. Scanning onto a tile lights
+  // every spot it can go on the board.
+  const GLYPHS = {
+    plain: '<circle cx="24" cy="26" r="15" fill="currentColor"/>',
+    sesame: '<circle cx="24" cy="26" r="15" fill="none" stroke="currentColor" stroke-width="3"/><g fill="currentColor"><ellipse cx="18" cy="22" rx="2" ry="3.4" transform="rotate(-30 18 22)"/><ellipse cx="28" cy="20" rx="2" ry="3.4" transform="rotate(25 28 20)"/><ellipse cx="24" cy="30" rx="2" ry="3.4"/><ellipse cx="31" cy="30" rx="2" ry="3.4" transform="rotate(40 31 30)"/><ellipse cx="17" cy="31" rx="2" ry="3.4" transform="rotate(-50 17 31)"/></g>',
+    chilli: '<path d="M14 15c5-1 8 2 9 6 2 9 7 15 13 18-9 2-19-4-22-13-1-4-1-8 0-11z" fill="#c8432a" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M14 15c-1-4 1-7 4-8M18 13c2-3 6-3 8-1" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+    spark: '<path d="M24 6l4 13 13 2-11 7 4 14-10-9-10 9 4-14-11-7 13-2z" fill="#e0a22b" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>',
+    brush: '<path d="M33 7l6 6-14 16-6-6z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M19 23c-6 1-9 6-9 15 7 0 12-3 15-9z" fill="currentColor"/>',
+    gong: '<path d="M10 9h28" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M17 9v5M31 9v5" stroke="currentColor" stroke-width="2"/><circle cx="24" cy="28" r="13" fill="#d9a441" stroke="currentColor" stroke-width="2.4"/><circle cx="24" cy="28" r="5" fill="none" stroke="currentColor" stroke-width="2"/>',
+    steamer: '<path d="M18 13c-3-3 3-5 0-8M24 14c-3-3 3-5 0-8M30 13c-3-3 3-5 0-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 20h32v6H8zM10 26h28l-2 12H12z" fill="#c9a66b" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M15 29v6M21 29v6M27 29v6M33 29v6" stroke="currentColor" stroke-width="1.6"/>',
+    ember: '<path d="M24 6c3 7 12 11 12 22a12 12 0 0 1-24 0c0-6 3-9 5-12 1 4 3 6 5 6-2-6 0-11 2-16z" fill="#d4502c" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M24 40c-4 0-6-3-5-7 1 2 3 3 4 2-1-3 1-6 3-8 1 4 4 6 3 9-1 2-3 4-5 4z" fill="#f2c14e"/>',
+    seal: '<rect x="10" y="12" width="28" height="28" rx="3" fill="#b83a24" stroke="currentColor" stroke-width="2.2"/><path d="M17 20h14M24 20v13M17 33h14M18 26h12" stroke="#f3ead8" stroke-width="2.4" stroke-linecap="round"/>',
+  };
+  function handTiles() {
+    if (!game || !yourTurn() || game.choices.length) return [];
+    const kinds = W.moveKinds(game), tiles = [];
+    const tile = (kind, name, count, summary) => {
+      const usable = kinds.has(kind), on = armed === kind;
+      const open = W.columnsFor(game, kind), spots = open.map((o, c) => o ? c : -1).filter(c => c >= 0);
+      const why = !usable ? 'not now' : on ? 'ready' : '';
+      return { id: 'hand-' + kind, kind, name, count, why, glyph: GLYPHS[kind] || GLYPHS.plain, pressed: on, disabled: !usable,
+        spots, mark: name.toUpperCase(),
+        label: name + (count > 1 ? ' ×' + count : '') + (on ? ', ready' : !usable ? ', not this turn' : ''),
+        speak: name + (count > 1 ? ', ' + count + ' left' : '') + (on ? ', ready. Choose it again to put it back.' : !usable ? ', not this turn.' : '. ' + summary + (kind === 'plain' ? '' : ' ' + spots.length + ' ' + W.chooseWord(game) + (spots.length === 1 ? '' : 's') + ' it can go.')),
+        act: () => on && kind !== 'plain' ? ready('plain') : ready(kind) };
+    };
+    tiles.push(tile('plain', 'Plain', 0, 'An ordinary counter.'));
+    game.kitIds.forEach((id, i) => { const c = W.chipById(id); if (c && game.kitCharges[i] > 0) tiles.push(tile(id, c.name, game.kitCharges[i], c.summary)); });
+    if (game.seals > 0) tiles.push(tile('seal', 'Seal', game.seals, 'Locks a ' + W.chooseWord(game) + ' holding one of your stones for the rival\'s next turn. It uses your turn.'));
+    return tiles.length > 1 ? tiles : [];                  // nothing but plain counters: no hand to show
+  }
+  // Ready a kind of counter, then go straight to where it can go.
+  function ready(kind) {
+    armed = kind;
+    const where = placeChoices().find(c => !c.disabled);
+    showPlay({ redraw: true, focusId: where ? where.id : null,
+      say: kind === 'plain' ? 'Plain counter.' : kindName(kind) + ' ready. Choose a ' + (tower() ? 'row' : 'column') + '.' });
+  }
+
   // The first level: rows of a tower, or the flat board's columns.
   function placeChoices() {
     if (!game) return [];
@@ -207,7 +248,24 @@
     box.replaceChildren(...side.map(i => i.el));
     box.classList.toggle('many', side.length > 7);
     box.style.gridTemplateRows = side.length > 7 ? 'repeat(' + Math.ceil(side.length / 2) + ', auto)' : '';
-    const items = side;
+    const hand = (spec.hand || []).map(t => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'tile'; b.disabled = t.disabled;
+      b.setAttribute('aria-pressed', t.pressed ? 'true' : 'false');
+      b.setAttribute('aria-label', t.label);
+      b.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true">' + t.glyph + '</svg>';
+      const name = document.createElement('span'); name.className = 'name'; name.textContent = t.name; b.append(name);
+      if (t.count > 1) { const n = document.createElement('span'); n.className = 'count'; n.textContent = '×' + t.count; b.append(n); }
+      if (t.why) { const w = document.createElement('span'); w.className = 'why'; w.textContent = t.why; b.append(w); }
+      b.addEventListener('click', () => { scanner.stop(); t.act(); });
+      return { id: t.id, label: t.label, speak: t.speak, spots: t.spots, mark: t.mark, el: b, disabled: t.disabled, activate: () => t.act() };
+    });
+    $('hand').replaceChildren(...hand.map(i => i.el));
+    $('hand').hidden = !hand.length;
+    // Scan order: the places first (rows or columns), then your hand, then everything else.
+    const lead = spec.lead || 0;
+    const items = side.slice(0, lead).concat(hand, side.slice(lead));
+    spec.items = items;
     if (spec.status !== undefined) $('status').textContent = spec.status;
     if (fresh) {
       if (document.activeElement !== $('screen-title')) $('screen-title').focus({ preventScroll: true });
@@ -276,9 +334,7 @@
     if (mine && game.choices.length) { showLine(say); return; }
     const rival = game ? game.rivalName : 'The rival';
     const choices = mine ? placeChoices() : [];
-    const kinds = mine ? W.moveKinds(game) : new Set();
-    if (mine && armed !== 'plain') choices.push({ id: 'cancel', label: 'Cancel ' + kindName(armed), act: () => { armed = 'plain'; showPlay({ redraw: true, say: 'Plain counter.' }); } });
-    else if (mine && [...kinds].some(k => k !== 'plain')) choices.push({ id: 'chips', label: 'Use a chip or seal', act: () => showChips() });
+    const lead = choices.length;
     if (mine) choices.push({ id: 'hints', label: 'Lines to watch', act: readHints });
     if (tower()) choices.push({ id: 'view', label: 'Turn the tower', act: () => showView() });
     choices.push(
@@ -297,28 +353,12 @@
       if (game.forcedColumn >= 0) paras.push({ text: 'Order up! You must play in ' + W.spotWord(game, game.forcedColumn) + ' this turn.', className: 'note' });
       else if (game.lockedColumn >= 0) paras.push({ text: W.spotName(game, game.lockedColumn) + ' is locked for you this turn.', className: 'note' });
     }
-    if (game) paras.push({ text: W.kitWords(game), className: 'note' });
     show({
-      id: 'play', board: true, redraw, say, focusId, keepId,
+      id: 'play', board: true, redraw, say, focusId, keepId, lead, hand: handTiles(),
       title: game && game.ended ? 'Match over' : !mine ? rival + '\'s turn' : armed === 'plain' ? 'Your turn' : 'Your turn: ' + kindName(armed),
       paragraphs: paras, choices,
     });
   }
-
-  // Chips and the seal you can use now; ones you hold but can't use this turn are shown, off.
-  function showChips() {
-    const kinds = W.moveKinds(game);
-    const choices = [];
-    game.kitIds.forEach((id, i) => {
-      const chip = W.chipById(id); if (!chip) return;
-      const n = game.kitCharges[i] > 1 ? ' ×' + game.kitCharges[i] : '';
-      choices.push({ id, label: chip.name + n + (kinds.has(id) ? '' : ' (not this turn)'), speak: chip.name + '. ' + chip.summary, disabled: !kinds.has(id), act: () => arm(id) });
-    });
-    if (game.seals > 0) choices.push({ id: 'seal', label: 'Seal a stone' + (kinds.has('seal') ? '' : ' (not this turn)'), speak: 'Seal a stone. Lock a column that holds one of your stones, for the rival\'s next turn. It uses your turn.', disabled: !kinds.has('seal'), act: () => arm('seal') });
-    choices.push({ id: 'back', label: 'Back', act: () => showPlay() });
-    show({ id: 'chips', title: 'Chips and seals', board: false, say: 'Chips and seals.', paragraphs: [W.kitWords(game)].concat(game.kitIds.map(id => W.chipById(id)).filter(Boolean).map(c => c.name + ': ' + c.summary)), choices });
-  }
-  function arm(kind) { armed = kind; showPlay({ say: 'Choose a ' + W.chooseWord(game) + ' for ' + (kind === 'seal' ? 'the seal' : 'your ' + kindName(kind)) + '.' }); }
 
   // A Chilli next to more than one open spot: which one to lock.
   function showTarget(c, moves) {
@@ -475,7 +515,7 @@
     ['Stone', ['A scoring four turns to stone. Stones stay in the tower, but they can\'t be part of another line, so they block lines through them.', 'If the tower fills up, whoever has more lines wins. Equal lines is a draw.']],
     ['Naming spots', ['Spots are named like a map: a letter for the row, A at the front, and a number from the left. So B3 is the second row back, third from the left.', 'To play, choose a row, then a spot in that row. Each choice lights up on the tower. Back to rows takes you back.']],
     ['Seeing the tower', ['Beside the tower are two flat views: from above, which shows the top counter of every stack, and from the front. Turn the tower turns all three a quarter at a time, or lays the trays out side by side.', 'Describe board reads the tower tray by tray. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
-    ['Chips and seals', ['Some counters are chips with a one-off effect: Chilli and Spark lock a spot, Gong forces the next move, Steamer turns into yours a turn later, and Ember brings one of your stones back to life.', 'Choose Use a chip or seal, pick one, then pick its spot. A seal locks a spot that holds one of your stones, and uses your turn.']],
+    ['Chips and seals', ['Some counters are chips with a one-off effect: Chilli and Spark lock a spot, Gong forces the next move, Steamer turns into yours a turn later, and Ember brings one of your stones back to life.', 'Your hand sits beside the board on your turn: Plain, each chip you hold and your seals. Choose one to ready it; the board lights where it can go. Then choose its spot. Choose it again, or Plain, to put it back. A seal locks a spot that holds one of your stones, and uses your turn.']],
     ['Your switches', ['One switch: the highlight moves by itself. Press Enter to choose. Space pauses the highlight, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses.']],
     ['The flat board', ['The flat board is classic four in a row with seven columns: a gentle start. Lines run across, up or diagonally.', 'Your counters are dark ink; the rival\'s are red. Stones are square and paler.']],
   ];
@@ -512,9 +552,9 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) speech.cancel(); else hub.request(); scanner.visibility(); });
   // Tab users: the scan highlight follows keyboard focus, so Enter chooses the button they're on.
   document.addEventListener('focusin', e => {
-    if (!current || !e.target.matches || !e.target.matches('.btn:focus-visible')) return;
-    const i = [...$('choices').children].indexOf(e.target);
-    if (i >= 0) scanner.focusItem(current.choices[i].id);
+    if (!current || !e.target.matches || !e.target.matches('.btn:focus-visible, .tile:focus-visible')) return;
+    const item = (current.items || []).find(i => i.el === e.target);
+    if (item) scanner.focusItem(item.id);
   });
 
   hub.start();

@@ -139,27 +139,50 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
   d.window.close();
 });
 
-test('chips: choose one, see only its columns, cancel or play it', () => {
+test('chips: the hand of tiles readies a chip, shows only its columns, and puts it back', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
   choice('New game').click(); choice('The Regular').click(); choice('The flat board').click();
-  push(state({ moves: [...plainMoves(), 'drop|gong|2|-1', 'drop|chilli|3|2', 'drop|chilli|3|4'], kitIds: ['chilli', 'gong', 'ember'], kitCharges: [1, 1, 1], seals: 0 }));
-  choice('Use a chip or seal').click();
-  assert.equal(q('screen-title').textContent, 'Chips and seals');
-  assert.ok(choice('Ember (not this turn)').disabled);
-  choice('Gong').click();
+  push(state({ moves: [...plainMoves(), 'drop|gong|2|-1', 'drop|chilli|3|2', 'drop|chilli|3|4'], kitIds: ['chilli', 'gong', 'ember'], kitCharges: [1, 2, 1], seals: 0 }));
+  const tile = name => [...q('hand').children].find(b => b.querySelector('.name').textContent === name);
+  assert.equal(q('hand').hidden, false, 'your hand shows on your turn');
+  assert.deepEqual([...q('hand').children].map(b => b.querySelector('.name').textContent), ['Plain', 'Chilli', 'Gong', 'Ember']);
+  assert.equal(tile('Plain').getAttribute('aria-pressed'), 'true');
+  assert.ok(tile('Ember').disabled);
+  assert.equal(tile('Ember').getAttribute('aria-label'), 'Ember, not this turn');
+  assert.equal(tile('Gong').querySelector('.count').textContent, '×2');
+  assert.ok(!choice('Use a chip or seal'), 'no separate chips menu');
+  tile('Gong').click();
   assert.equal(q('screen-title').textContent, 'Your turn: Gong');
+  assert.equal(tile('Gong').getAttribute('aria-pressed'), 'true');
   const cols = [...q('choices').children].slice(0, 7);
   assert.deepEqual(cols.map(b => b.disabled), [true, true, false, true, true, true, true]);
   assert.equal(cols[2].textContent, 'Gong in column 3');
-  assert.equal(cols[0].textContent, 'Column 1, not for Gong');
-  choice('Cancel Gong').click();
+  tile('Gong').click();                                     // choose it again: back to plain
   assert.equal(q('screen-title').textContent, 'Your turn');
-  choice('Use a chip or seal').click(); choice('Chilli').click();
+  tile('Chilli').click();
   [...q('choices').children][3].click();
   assert.equal(q('screen-title').textContent, 'Chilli in column 4');
   choice('Lock column 5').click();
   assert.deepEqual(calls[calls.length - 1], ['PlayMove', 'drop|chilli|3|4']);
+  d.window.close();
+});
+
+test('scanning onto a chip tile lights every spot it can go', async () => {
+  const { d, w, q, calls, unity, choice, push } = page();
+  w.inkUnityReady(unity);
+  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click();
+  push(state({ moves: [...plainMoves(), 'drop|gong|2|-1', 'drop|gong|5|-1'], kitIds: ['gong'], kitCharges: [1], seals: 0 }));
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const press = async code => {
+    w.document.dispatchEvent(new w.KeyboardEvent('keydown', { code, bubbles: true })); await pause(70);
+    w.document.dispatchEvent(new w.KeyboardEvent('keyup', { code, bubbles: true })); await pause(70);
+  };
+  for (let i = 0; i < 9; i++) await press('Space');         // seven columns, Plain, then Gong
+  const last = calls.filter(c => c[0] === 'HighlightColumn').pop()[1].split('|');
+  assert.deepEqual([last[0], last[2]], ['2,5', 'GONG']);
+  await press('Enter');
+  assert.equal(q('screen-title').textContent, 'Your turn: Gong');
   d.window.close();
 });
 
