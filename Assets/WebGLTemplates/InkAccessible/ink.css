@@ -102,9 +102,10 @@ html.hc .tile[aria-pressed="true"] { background: #fff; color: #000; }
 }
 body { background: var(--paper) url("StreamingAssets/art/paper.jpg") center / cover fixed; }
 #app { padding: 6px 18px 8px; gap: 4px; }
-#bar { border-bottom: 0; padding: 0; }
-#game-name { font-size: 1.45rem; opacity: .85; }
-#scan-status { font-family: var(--brush); font-weight: 400; }
+/* No title bar: the screen's heading names the game, and the highlighted choice is on show beside
+   the board, so neither needs repeating over the painting. Both stay for assistive tech. */
+#bar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#canvas-box { justify-content: flex-end; }
 #screen { gap: 10px; }
 #unity-canvas { border: 0; background: transparent;
   -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent);
