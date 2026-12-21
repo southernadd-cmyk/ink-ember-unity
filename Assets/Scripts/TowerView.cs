@@ -585,25 +585,23 @@ namespace InkEmber
         // ── Views from above and from the front ─────────────────
         const float InsetSplit = 0.64f;          // the 3D view's share of the width
         const int PaperLayer = 31;               // the main view's paper and grain, which the insets leave out
-        Camera topCam, sideCam;
+        Camera topCam;
+
+        // From above takes the top of the right-hand part; the trays, one map each, take the rest.
+        const float AboveShare = 0.44f;
 
         void Insets(bool on)
         {
-            if (topCam == null) { topCam = MakeInset("From above"); sideCam = MakeInset("From the front"); }
-            topCam.enabled = sideCam.enabled = on;
+            if (topCam == null) topCam = MakeInset("From above");
+            topCam.enabled = on;
             if (!on) return;
-            topCam.rect = new Rect(InsetSplit, 0.5f, 1f - InsetSplit, 0.5f);
-            sideCam.rect = new Rect(InsetSplit, 0f, 1f - InsetSplit, 0.5f);
-            float ex = width * Spot / 2f + 0.35f, ez = depth * Spot / 2f + 0.35f, top = height * Layer + 0.2f;
+            topCam.rect = new Rect(InsetSplit, 1f - AboveShare, 1f - InsetSplit, AboveShare);
+            float ex = width * Spot / 2f + 0.35f, ez = depth * Spot / 2f + 0.35f;
             float across = Mathf.Max(ex, ez);
-            // Both turn with the tower, so the front of the 3D view is the bottom of the view from above
-            // and the face of the view from the front.
+            // It turns with the tower, so the front of the 3D view is the bottom of the view from above.
             topCam.transform.rotation = Quaternion.Euler(90f, yaw, 0f);
             topCam.transform.position = new Vector3(0f, 40f, 0f);
-            topCam.orthographicSize = Mathf.Max(across, across / Mathf.Max(0.3f, topCam.aspect)) + 0.75f;
-            sideCam.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-            sideCam.transform.position = new Vector3(0f, top / 2f - 0.15f, 0f) + sideCam.transform.rotation * new Vector3(0f, 0f, -40f);
-            sideCam.orthographicSize = Mathf.Max((top + 0.5f) / 2f, across / Mathf.Max(0.3f, sideCam.aspect)) + 0.6f;
+            topCam.orthographicSize = Mathf.Max(across, across / Mathf.Max(0.3f, topCam.aspect)) + 0.85f;
         }
 
         Camera MakeInset(string name)
@@ -619,37 +617,140 @@ namespace InkEmber
             return c;
         }
 
-        // Frames, titles and spot names for the two small views.
+        // Titles and spot names for the view from above, then the trays.
         void InsetLabels()
         {
             if (topCam == null || !topCam.enabled) return;
             if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
             float ex = width * Spot / 2f, ez = depth * Spot / 2f;
-            foreach (Camera c in new[] { topCam, sideCam })
-            {
-                Rect px = c.pixelRect;
-                var r = new Rect(px.x, Screen.height - px.y - px.height, px.width, px.height);
-                int before = labelStyle.fontSize;
-                labelStyle.fontSize = Mathf.Max(10, Mathf.RoundToInt(before * 0.62f));
-                labelStyle.alignment = TextAnchor.UpperLeft;
-                labelStyle.normal.textColor = new Color(Ink.r, Ink.g, Ink.b, 0.75f);
-                GUI.Label(new Rect(r.x + 8f, r.y + 4f, r.width - 12f, 30f), c == topCam ? "From above" : "From the front", labelStyle);
-                labelStyle.alignment = TextAnchor.MiddleCenter;
-                labelStyle.fontSize = before;
-            }
-            // From above: letters down the side, numbers along the front.
+            Rect px = topCam.pixelRect;
+            Caption(new Rect(px.x + 8f, Screen.height - px.y - px.height + 4f, px.width - 12f, 30f), "From above");
             for (int y = 0; y < depth; y++) InsetLabel(topCam, new Vector3(-ex - 0.4f, 0f, (y - (depth - 1) / 2f) * Spot), ((char)('A' + y)).ToString());
             for (int x = 0; x < width; x++) InsetLabel(topCam, new Vector3((x - (width - 1) / 2f) * Spot, 0f, -ez - 0.4f), (x + 1).ToString());
-            // From the front: whichever names run across the face it shows, and the trays up the side.
-            bool numbers = quarter % 2 == 0;
-            int n = numbers ? width : depth;
+            TrayMaps(new Rect(Screen.width * InsetSplit, Screen.height * AboveShare, Screen.width * (1f - InsetSplit), Screen.height * (1f - AboveShare)));
+        }
+
+        void Caption(Rect r, string text)
+        {
+            int before = labelStyle.fontSize;
+            labelStyle.fontSize = Mathf.Max(10, Mathf.RoundToInt(before * 0.62f));
+            labelStyle.alignment = TextAnchor.UpperLeft;
+            labelStyle.normal.textColor = new Color(Ink.r, Ink.g, Ink.b, 0.75f);
+            GUI.Label(r, text, labelStyle);
+            labelStyle.alignment = TextAnchor.MiddleCenter;
+            labelStyle.fontSize = before;
+        }
+
+        // ── Tray by tray ────────────────────────────────────────
+        // A small flat map of every tray, lowest at the bottom left, always with row A at the front and
+        // 1 on the left. Counters are discs, stones squares; the scan highlight rings its spot in every tray, and
+        // the tray where the counter would land gets a solid ring.
+        Texture2D disc, ring;
+        static Texture2D Round(bool hollow)
+        {
+            const int n = 64;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(n / 2f, n / 2f)) / (n / 2f);
+                    float a = Mathf.Clamp01((1f - d) * 18f);                       // soft outer edge
+                    if (hollow) a *= Mathf.Clamp01((d - 0.72f) * 18f);              // a band near the edge
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            t.SetPixels32(px); t.Apply();
+            return t;
+        }
+
+        void TrayMaps(Rect area)
+        {
+            if (shown == null) return;
+            if (disc == null) { disc = Round(false); ring = Round(true); }
+            Caption(new Rect(area.x + 8f, area.y + 2f, area.width - 12f, 30f), "Tray by tray");
+            int n = height, cols = n <= 4 ? 2 : 3, rowsN = (n + cols - 1) / cols;
+            float top = area.y + labelStyle.fontSize * 1.1f;
+            float mapW = (area.width - 16f) / cols, mapH = (area.yMax - top - 6f) / rowsN;
+            float label = labelStyle.fontSize * 0.75f;
+            float side = Mathf.Min(mapW * 0.86f, mapH - label - 6f);
+            if (side < 20f) return;
+            int spots = width * depth, along = Mathf.Max(width, depth);
+            float cell = side / along;
+
+            // Where the scan highlight would land, per spot.
+            var landing = new Dictionary<int, int>();
+            foreach (int spot in highlight)
+            {
+                int z = 0;
+                while (z < height && shown[z * spots + spot].State != CellState.Empty) z++;
+                landing[spot] = z;
+            }
+
+            Color was = GUI.color;
+            int before = labelStyle.fontSize;
             for (int k = 0; k < n; k++)
             {
-                Vector3 at = numbers ? new Vector3((k - (width - 1) / 2f) * Spot, -0.5f, 0f) : new Vector3(0f, -0.5f, (k - (depth - 1) / 2f) * Spot);
-                InsetLabel(sideCam, at, numbers ? (k + 1).ToString() : ((char)('A' + k)).ToString());
+                int c = k % cols, r = rowsN - 1 - k / cols;
+                float cx = area.x + 8f + mapW * (c + 0.5f);
+                float cy = top + mapH * r + label + (mapH - label) / 2f;
+                // The tray: a faint square of paper-deep wash and its name.
+                GUI.color = new Color(Wood.r, Wood.g, Wood.b, 0.22f);
+                GUI.DrawTexture(new Rect(cx - side / 2f - 3f, cy - side / 2f - 3f, side + 6f, side + 6f), white);
+                labelStyle.fontSize = Mathf.Max(9, Mathf.RoundToInt(before * 0.55f));
+                labelStyle.normal.textColor = Ink;
+                GUI.color = was;
+                GUI.Label(new Rect(cx - side / 2f, cy - side / 2f - label - 3f, side, label), "Tray " + (k + 1), labelStyle);
+                for (int spot = 0; spot < spots; spot++)
+                {
+                    int x = spot % width, y = spot / width;
+                    // Always one way round, so spot names stay put: row A at the front (bottom), 1 on the left.
+                    float sx = x - (width - 1) / 2f, sy = y - (depth - 1) / 2f;
+                    var at = new Vector2(cx + sx * cell, cy - sy * cell);
+                    Cell look = shown[k * spots + spot];
+                    float d = cell * 0.78f;
+                    var box = new Rect(at.x - d / 2f, at.y - d / 2f, d, d);
+                    switch (look.State)
+                    {
+                        case CellState.Empty:
+                            GUI.color = new Color(Ink.r, Ink.g, Ink.b, 0.28f);
+                            GUI.DrawTexture(new Rect(at.x - 1.5f, at.y - 1.5f, 3f, 3f), disc);
+                            break;
+                        case CellState.Live:
+                        case CellState.Steaming:
+                            GUI.color = look.State == CellState.Steaming ? SteamColour : look.Owner == Side.You ? YouColour : RivalColour;
+                            GUI.DrawTexture(box, disc);
+                            GUI.color = Ink;
+                            GUI.DrawTexture(box, ring);
+                            break;
+                        default:                // stone or wall: a square, with the owner's seal
+                            GUI.color = Ink;
+                            GUI.DrawTexture(new Rect(box.x - 1f, box.y - 1f, box.width + 2f, box.height + 2f), white);
+                            GUI.color = look.State == CellState.Wall ? Wood : StoneColour;
+                            GUI.DrawTexture(box, white);
+                            if (look.State == CellState.Stone)
+                            {
+                                GUI.color = look.Owner == Side.You ? YouColour : RivalColour;
+                                GUI.DrawTexture(new Rect(at.x - d * 0.18f, at.y - d * 0.18f, d * 0.36f, d * 0.36f), white);
+                            }
+                            break;
+                    }
+                    if (k * spots + spot == lastCell)
+                    {
+                        GUI.color = PaperColour;
+                        GUI.DrawTexture(new Rect(at.x - d * 0.12f, at.y - d * 0.12f, d * 0.24f, d * 0.24f), disc);
+                    }
+                    if (landing.TryGetValue(spot, out int z))
+                    {
+                        bool lands = z == k;
+                        float g = lands ? cell * 1.02f : cell * 0.92f;
+                        GUI.color = new Color(highlightColour.r, highlightColour.g, highlightColour.b, lands ? 1f : 0.45f);
+                        GUI.DrawTexture(new Rect(at.x - g / 2f, at.y - g / 2f, g, g), ring);
+                        if (lands) { GUI.color = new Color(highlightColour.r, highlightColour.g, highlightColour.b, 0.35f); GUI.DrawTexture(box, disc); }
+                    }
+                }
             }
-            Vector3 left = sideCam.transform.right * -(Mathf.Max(ex, ez) + 0.45f);
-            for (int z = 0; z < height; z++) InsetLabel(sideCam, left + Vector3.up * (z * Layer + Layer / 2f), (z + 1).ToString());
+            GUI.color = was;
+            labelStyle.fontSize = before;
         }
 
         void InsetLabel(Camera c, Vector3 world, string text)
