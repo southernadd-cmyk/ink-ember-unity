@@ -610,7 +610,7 @@ namespace InkEmber.Rules
             if (!IsTower) return "column " + (spot + 1);
             return "spot " + (char)('A' + spot / Width) + (spot % Width + 1);
         }
-        public string LayerName(int row) { return (IsTower ? "tray " : "row ") + (row + 1); }
+        public string LayerName(int row) { return (IsTower ? "floor " : "row ") + (row + 1); }
         public string CellName(int cell) { return SpotName(cell % Columns) + ", " + LayerName(cell / Columns); }
         static string Cap(string s) { return s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1); }
 
@@ -626,8 +626,8 @@ namespace InkEmber.Rules
             }
             string from = SpotName(s0).Substring(5), to = SpotName(s1).Substring(5);
             if (r0 == r1) return "across " + LayerName(r0) + ", " + from + " to " + to;
-            if (s0 == s1) return "up the " + from + " stack, trays " + (r0 + 1) + " to " + (r1 + 1);
-            return "through the tower, from " + from + " on tray " + (r0 + 1) + " to " + to + " on tray " + (r1 + 1);
+            if (s0 == s1) return "up the " + from + " stack, floors " + (r0 + 1) + " to " + (r1 + 1);
+            return "through the tower, from " + from + " on floor " + (r0 + 1) + " to " + to + " on floor " + (r1 + 1);
         }
 
         public string EventWords() { var sb = new StringBuilder(); foreach (var e in Events) { if (sb.Length > 0) sb.Append(' '); sb.Append(e); } return sb.ToString(); }

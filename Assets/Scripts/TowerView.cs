@@ -6,7 +6,7 @@ using UnityEngine.Networking;
 
 namespace InkEmber
 {
-    // Draws the match in 3D: a tower of steamer trays on rods (spots), or the flat board standing up.
+    // Draws the match in 3D: a garden pagoda, its floors threaded by rods (spots), or the flat board standing up.
     // Two views of a tower: the tower itself, turned in quarter steps, and the trays laid out side by side
     // from above. Everything is built in code (the build is made on GitHub, without an editor), and
     // shaded by the Ink shaders in Assets/Shaders.
@@ -33,6 +33,8 @@ namespace InkEmber
         static readonly Color Bamboo = new Color(0.8f, 0.69f, 0.47f);
         static readonly Color PaleBamboo = new Color(0.87f, 0.8f, 0.64f);   // rods and rims: behind the counters, not over them
         static readonly Color Wood = new Color(0.66f, 0.5f, 0.3f);
+        static readonly Color Stone = new Color(0.64f, 0.62f, 0.57f);    // the pagoda's plinth
+        static readonly Color Timber = new Color(0.36f, 0.26f, 0.18f);   // its posts, outer floors and eaves
         static readonly Color LockColour = new Color(0.64f, 0.24f, 0.19f);
         static readonly Color GongColour = new Color(0.86f, 0.64f, 0.2f);
 
@@ -178,22 +180,40 @@ namespace InkEmber
             }
             else
             {
-                Solid(towerFrame, "Base", Box(new Vector3(w * Spot + 0.7f, 0.2f, d * Spot + 0.7f)), new Vector3(0, -0.1f, 0), Wood, 0.035f);
+                // A garden pagoda: a stone plinth, timber posts at the corners, and a floor at every level whose
+                // eaves lift at the corners. Inner floors stay pale and thin so they never hide the counters.
+                Solid(towerFrame, "Plinth", Box(new Vector3(w * Spot + 1.1f, 0.16f, d * Spot + 1.1f)), new Vector3(0, -0.28f, 0), Stone, 0.035f);
+                Solid(towerFrame, "Base", Box(new Vector3(w * Spot + 0.7f, 0.2f, d * Spot + 0.7f)), new Vector3(0, -0.1f, 0), Stone, 0.035f);
                 for (int spot = 0; spot < spots; spot++)
                     Solid(towerFrame, "Rod", rodMesh, TowerSpot(spot) + Vector3.up * (h * Layer) / 2f, PaleBamboo, 0.02f);
-                // A bamboo rim at every tray: the steamer baskets.
+                Mesh post = Box(new Vector3(0.09f, h * Layer + 0.06f, 0.09f));
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sz = -1; sz <= 1; sz += 2)
+                        Solid(towerFrame, "Post", post, new Vector3(sx * (ex + 0.03f), (h * Layer + 0.06f) / 2f, sz * (ez + 0.03f)), Timber, 0.01f);
                 for (int z = 0; z <= h; z++)
                 {
                     float y = z * Layer + (z == 0 ? 0.03f : -0.02f);
                     bool edge = z == 0 || z == h;
-                    float t = edge ? 0.06f : 0.035f;
-                    Color rim = edge ? Bamboo : PaleBamboo;
+                    float t = edge ? 0.07f : 0.035f;
+                    Color rim = edge ? Timber : PaleBamboo;
                     float line = edge ? 0.008f : 0f;
                     Mesh across = Box(new Vector3(w * Spot + 0.12f, t, t)), along = Box(new Vector3(t, t, d * Spot + 0.12f));
                     Solid(towerFrame, "Rim", across, new Vector3(0, y, -ez - 0.03f), rim, line);
                     Solid(towerFrame, "Rim", across, new Vector3(0, y, ez + 0.03f), rim, line);
                     Solid(towerFrame, "Rim", along, new Vector3(-ex - 0.03f, y, 0), rim, line);
                     Solid(towerFrame, "Rim", along, new Vector3(ex + 0.03f, y, 0), rim, line);
+                    if (z == 0) continue;
+                    // Eaves: a short beam at each corner, pointing out and tilted up, larger on the top floor.
+                    float reach = z == h ? 0.5f : 0.34f;
+                    Mesh eave = Box(new Vector3(reach, 0.05f, 0.07f));
+                    for (int sx = -1; sx <= 1; sx += 2)
+                        for (int sz = -1; sz <= 1; sz += 2)
+                        {
+                            Vector3 corner = new Vector3(sx * (ex + 0.03f), y + 0.03f, sz * (ez + 0.03f));
+                            Vector3 outward = new Vector3(sx, 0f, sz).normalized;
+                            var e = Solid(towerFrame, "Eave", eave, corner + outward * (reach * 0.45f) + Vector3.up * reach * 0.12f, Timber, 0.006f);
+                            e.transform.localRotation = Quaternion.Euler(0f, Mathf.Atan2(-sz, sx) * Mathf.Rad2Deg, 18f);
+                        }
                 }
                 // The trays laid flat, for the side-by-side view.
                 for (int z = 0; z < h; z++)
@@ -690,7 +710,7 @@ namespace InkEmber
         {
             if (shown == null) return;
             if (disc == null) { disc = Round(false); ring = Round(true); }
-            Caption(new Rect(area.x + 8f, area.y + 2f, area.width - 12f, 30f), "Tray by tray");
+            Caption(new Rect(area.x + 8f, area.y + 2f, area.width - 12f, 30f), "Floor by floor");
             int n = height, cols = n <= 4 ? 2 : 3, rowsN = (n + cols - 1) / cols;
             float top = area.y + labelStyle.fontSize * 1.1f;
             float mapW = (area.width - 16f) / cols, mapH = (area.yMax - top - 6f) / rowsN;
@@ -722,7 +742,7 @@ namespace InkEmber
                 labelStyle.fontSize = Mathf.Max(9, Mathf.RoundToInt(before * 0.55f));
                 labelStyle.normal.textColor = Ink;
                 GUI.color = was;
-                GUI.Label(new Rect(cx - side / 2f, cy - side / 2f - label - 5f, side, label), "Tray " + (k + 1), labelStyle);
+                GUI.Label(new Rect(cx - side / 2f, cy - side / 2f - label - 5f, side, label), "Floor " + (k + 1), labelStyle);
                 // Row letters down the left of the left-hand maps; numbers under the bottom ones.
                 labelStyle.fontSize = Mathf.Max(9, Mathf.RoundToInt(before * 0.48f));
                 if (c == 0)
@@ -947,7 +967,7 @@ namespace InkEmber
                 for (int z = 0; z < height; z++)
                 {
                     Vector3 c = TrayCentre(z);
-                    Label(c + new Vector3(0f, 0f, ez + 0.5f), "Tray " + (z + 1));
+                    Label(c + new Vector3(0f, 0f, ez + 0.5f), "Floor " + (z + 1));
                     for (int x = 0; x < width; x++) Label(c + new Vector3((x - (width - 1) / 2f) * Spot, 0f, -ez - 0.35f), (x + 1).ToString(), 0.75f);
                     for (int y = 0; y < depth; y++) Label(c + new Vector3(-ex - 0.35f, 0f, (y - (depth - 1) / 2f) * Spot), ((char)('A' + y)).ToString(), 0.75f);
                 }
@@ -976,7 +996,7 @@ namespace InkEmber
                 if (sp.x < left) { left = sp.x; best = corner; }
             }
             Vector3 outward = new Vector3(Mathf.Sign(best.x), 0f, Mathf.Sign(best.z)) * 0.55f;
-            for (int z = 0; z < height; z++) Label(best + outward + Vector3.up * (z * Layer + Layer / 2f), "Tray " + (z + 1), 0.7f);
+            for (int z = 0; z < height; z++) Label(best + outward + Vector3.up * (z * Layer + Layer / 2f), "Floor " + (z + 1), 0.7f);
             HighlightTag();
         }
 

@@ -300,14 +300,14 @@ static class Program
             Eq(MatchState.Tower(4, 4, 4, 2).Windows().Length, 76, "4x4x4");
             Eq(MatchState.Tower(5, 5, 5, 3).Windows().Length, 302, "5x5x5");
         });
-        Test("counters fall to the lowest free tray of their spot", () =>
+        Test("counters fall to the lowest free floor of their spot", () =>
         {
             var s = MatchState.Tower(4, 4, 4, 2);
             int b2 = 1 * 4 + 1;                     // spot B2
             Play(s, Move.Drop(Chip.Plain, b2));
             Play(s, Move.Drop(Chip.Plain, b2));
-            Eq(s.Cells[s.CellAt(1, 1, 1)].Owner, Side.Rival, "second counter on tray 2");
-            Is(s.EventWords().Contains("spot B2, tray 2"), s.EventWords());
+            Eq(s.Cells[s.CellAt(1, 1, 1)].Owner, Side.Rival, "second counter on floor 2");
+            Is(s.EventWords().Contains("spot B2, floor 2"), s.EventWords());
         });
         Test("a line up a stack", () =>
         {
@@ -315,15 +315,15 @@ static class Program
             for (int z = 0; z < 3; z++) Put(s, 0, 0, z, Side.You);
             Play(s, Move.Drop(Chip.Plain, 0));
             Eq(s.Score[1], 1, "scored");
-            Is(s.EventWords().Contains("up the A1 stack, trays 1 to 4"), s.EventWords());
+            Is(s.EventWords().Contains("up the A1 stack, floors 1 to 4"), s.EventWords());
         });
-        Test("a line across a tray, front to back", () =>
+        Test("a line across a floor, front to back", () =>
         {
             var s = MatchState.Tower(4, 4, 4, 2);
             for (int y = 0; y < 3; y++) Put(s, 2, y, 0, Side.You);
             Play(s, Move.Drop(Chip.Plain, 3 * 4 + 2));    // spot D3
             Eq(s.Score[1], 1, "scored");
-            Is(s.EventWords().Contains("across tray 1, A3 to D3"), s.EventWords());
+            Is(s.EventWords().Contains("across floor 1, A3 to D3"), s.EventWords());
         });
         Test("a line through the tower, corner to corner", () =>
         {
@@ -332,14 +332,14 @@ static class Program
             Under(s, 3, 3, 3);
             Play(s, Move.Drop(Chip.Plain, 3 * 4 + 3));    // spot D4, lands on tray 4
             Eq(s.Score[1], 1, "scored");
-            Is(s.EventWords().Contains("through the tower, from A1 on tray 1 to D4 on tray 4"), s.EventWords());
+            Is(s.EventWords().Contains("through the tower, from A1 on floor 1 to D4 on floor 4"), s.EventWords());
         });
         // Every one of the 13 directions a line can run in the tower, finished from each of its four
         // cells that a counter can be dropped into. Walls hold the counters up, so no other line forms.
         foreach (var dir in MatchState.Directions)
         {
             int dx = dir[0], dy = dir[1], dz = dir[2];
-            string kind = dz == 0 ? (dx != 0 && dy != 0 ? "flat diagonal" : "straight across a tray")
+            string kind = dz == 0 ? (dx != 0 && dy != 0 ? "flat diagonal" : "straight across a floor")
                 : dx == 0 && dy == 0 ? "straight up a stack" : dx != 0 && dy != 0 ? "corner to corner" : "diagonal up a side";
             Test("a line " + kind + " (" + dx + "," + dy + "," + dz + "), finished from any end", () =>
             {
@@ -359,7 +359,7 @@ static class Program
                         for (int z = 0; z < line[k][2]; z++)
                             if (s.Cells[s.CellAt(line[k][0], line[k][1], z)].State == CellState.Empty) Put(s, line[k][0], line[k][1], z, Side.None, CellState.Wall);
                     Play(s, Move.Drop(Chip.Plain, line[last][1] * 4 + line[last][0]));
-                    Eq(s.Cells[s.CellAt(line[last][0], line[last][1], line[last][2])].Owner, Side.You, "landed on tray " + (line[last][2] + 1));
+                    Eq(s.Cells[s.CellAt(line[last][0], line[last][1], line[last][2])].Owner, Side.You, "landed on floor " + (line[last][2] + 1));
                     Eq(s.Score[(int)Side.You], 1, "lines scored when cell " + (last + 1) + " is dropped last");
                     Eq(s.Score[(int)Side.Rival], 0, "rival lines");
                     tried++;
@@ -377,7 +377,7 @@ static class Program
                 Is(pz.Moves == 1 || !InkPuzzles.ForcedWin(s, pz.Moves - 1), "not quicker");
                 Eq(InkPuzzles.Solutions(s, pz.Moves).Count, 1, "first moves that win");
             });
-        Test("a Chilli locks a neighbouring spot on the tray: 2 from a corner, 4 from the middle", () =>
+        Test("a Chilli locks a neighbouring spot on the floor: 2 from a corner, 4 from the middle", () =>
         {
             var s = MatchState.New(new Dictionary<Chip, int> { { Chip.Chilli, 1 } }, null, Side.You, 5, 5, 3, 1, 5);
             Eq(CountMoves(s, m => m.Chip == Chip.Chilli && m.Column == 0), 2, "corner A1");
@@ -447,7 +447,7 @@ static class Program
             for (int x = 0; x < 3; x++) Put(s, x, 1, 1, Side.Rival);          // B1-B3 on tray 2, over the top of tray 1
             for (int x = 0; x < 3; x++) Put(s, x, 1, 0, Side.You, CellState.Stone);   // stones hold them up
             Eq(string.Join(",", s.LineSpots(Side.You)), "3", "you: A4");
-            Eq(s.LineSpots(Side.Rival).Count, 0, "rival: B4 tray 2 has nothing under it yet");
+            Eq(s.LineSpots(Side.Rival).Count, 0, "rival: B4 floor 2 has nothing under it yet");
             Eq(string.Join(",", s.GiftSpots(Side.You)), "7", "B4 for you would let the rival score above it");
         });
         Test("thinking in steps chooses exactly what Choose does", () =>

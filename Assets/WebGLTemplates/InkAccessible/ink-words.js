@@ -39,7 +39,7 @@
     { id: 'regular', name: 'The Gardener', art: 'gardener.jpg', teaches: 'Learns threats and blocks. Makes the odd mistake.', quips: {
       start: ['Mud on my boots, but I\'ll play.', 'A game before the watering?'],
       scored: ['Ha! That one took root.', 'Planted it three moves ago.'],
-      stung: ['Oh, well grown.', 'Hm. I was weeding the other tray.'],
+      stung: ['Oh, well grown.', 'Hm. I was weeding the other floor.'],
       blocked: ['Pruned that one.', 'Not in my garden.'],
       won: ['Good game. Same bench tomorrow?'], lost: ['You\'ve been practising.'], draw: ['Even rows. Fair enough.'] } },
     { id: 'rider', name: 'The Tea Master', art: 'tea-master.jpg', teaches: 'Precise and quick to strike: watch for two threats at once.', quips: {
@@ -48,11 +48,11 @@
       stung: ['Ah. The tea was too strong.', 'A clean stroke. I bow to it.'],
       blocked: ['Not that cup.', 'Steady hands.'],
       won: ['A well-served game.'], lost: ['You out-poured me.'], draw: ['The pot is empty. Even.'] } },
-    { id: 'chef', name: 'The Monk', art: 'monk.jpg', teaches: 'Patient, and plays for the odd and even trays.', quips: {
-      start: ['Sit. There is no hurry.', 'Every tray in its season.'],
-      scored: ['The low trays ripen first.', 'Patience pays its own way.'],
+    { id: 'chef', name: 'The Monk', art: 'monk.jpg', teaches: 'Patient, and plays for the odd and even floors.', quips: {
+      start: ['Sit. There is no hurry.', 'Every floor in its season.'],
+      scored: ['The low floors settle first.', 'Patience pays its own way.'],
       stung: ['Mm. A lesson, kindly given.', 'I was thinking of the moon.'],
-      blocked: ['A quiet hand closes the gate.', 'I watch every tray.'],
+      blocked: ['A quiet hand closes the gate.', 'I watch every floor.'],
       won: ['Stillness wins.'], lost: ['You waited longer. Well done.'], draw: ['Balance.'] } },
   ];
   const FRIEND = { id: 'friend', name: 'A friend, on this device', teaches: 'Two players take turns. Ink plays black, Ember plays red.' };
@@ -71,7 +71,7 @@
   // Challenges: goals across matches against the rivals, kept with the player's saves.
   const CHALLENGES = [
     { id: 'win', name: 'First win', how: 'Win a match against any rival.' },
-    { id: 'through', name: 'Through the tower', how: 'Score a line that runs from tray 1 to tray 4.' },
+    { id: 'through', name: 'Through the tower', how: 'Score a line that runs from floor 1 to floor 4.' },
     { id: 'double', name: 'Two with one', how: 'Score two lines with a single counter.' },
     { id: 'clean', name: 'Clean sweep', how: 'Win without the rival scoring a line.' },
     { id: 'second', name: 'From behind', how: 'Win a match the rival started.' },
@@ -83,8 +83,8 @@
   ];
 
   const BOARDS = [
-    { id: 'tower4', name: 'The steamer tower', detail: '4 by 4 spots, 4 trays high. Lines run in every direction, even through the tower. First to 2 lines.' },
-    { id: 'tower5', name: 'The big tower', detail: '5 by 5 spots, 5 trays high, for a long game. First to 3 lines.' },
+    { id: 'tower4', name: 'The garden pagoda', detail: '4 by 4 spots, 4 floors high. Lines run in every direction, even through the tower. First to 2 lines.' },
+    { id: 'tower5', name: 'The big tower', detail: '5 by 5 spots, 5 floors high, for a long game. First to 3 lines.' },
     { id: 'flat', name: 'The flat board', detail: '7 columns, 8 rows, like classic four in a row. First to 2 lines. A gentle start.' },
   ];
 
@@ -150,7 +150,7 @@
   // "Column 4" or "B3", to start a label or sentence; spotWord is for the middle of one.
   const spotName = (s, c) => isTower(s) ? spotCode(s, c) : 'Column ' + (c + 1);
   const spotWord = (s, c) => isTower(s) ? spotCode(s, c) : 'column ' + (c + 1);
-  const layerWord = (s, r) => (isTower(s) ? 'tray ' : 'row ') + (r + 1);
+  const layerWord = (s, r) => (isTower(s) ? 'floor ' : 'row ') + (r + 1);
   const chooseWord = s => isTower(s) ? 'spot' : 'column';
   const listWords = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 
@@ -162,7 +162,7 @@
     return chip && chip.id !== 'plain' ? what + ' ' + chip.name : what;
   }
 
-  // "Column 4: yours, rival stone from the bottom. 6 spaces left." or "B3: … 2 trays left."
+  // "Column 4: yours, rival stone from the bottom. 6 spaces left." or "B3: … 2 floors left."
   function columnWords(s, c) {
     const h = height(s, c), head = spotName(s, c) + ': ';
     let tail = '';
@@ -171,11 +171,11 @@
     if (!h) return head + 'empty.' + tail;
     const discs = [];
     for (let r = 0; r < h; r++) discs.push(cellWord(s, r * s.columns + c));
-    const room = s.rows - h, unit = isTower(s) ? ' tray' : ' space';
+    const room = s.rows - h, unit = isTower(s) ? ' floor' : ' space';
     return head + discs.join(', ') + ' from the bottom. ' + (room ? room + unit + (room === 1 ? ' left.' : 's left.') : 'Full.') + tail;
   }
 
-  // "Tray 2: yours at A1 and B2; rival at C3; your stone at D4. 12 spots empty."
+  // "Floor 2: yours at A1 and B2; rival at C3; your stone at D4. 12 spots empty."
   function trayWords(s, z) {
     const groups = new Map(); let empty = 0;
     for (let c = 0; c < s.columns; c++) {
@@ -185,7 +185,7 @@
       if (!groups.has(w)) groups.set(w, []);
       groups.get(w).push(spotCode(s, c));
     }
-    const head = 'Tray ' + (z + 1) + ': ';
+    const head = 'Floor ' + (z + 1) + ': ';
     if (!groups.size) return head + 'empty.';
     const parts = [...groups].map(([w, spots]) => w + ' at ' + listWords(spots));
     return head + parts.join('; ') + '. ' + (empty ? empty + (empty === 1 ? ' spot' : ' spots') + ' empty.' : 'Full.');
@@ -206,8 +206,8 @@
       if (!top) return 'The tower is empty. ' + scoreWords(s);
       const lines = [];
       for (let z = 0; z < top; z++) lines.push(trayWords(s, z));
-      if (top === s.rows - 1) lines.push('Tray ' + s.rows + ' is empty.');
-      else if (top < s.rows) lines.push('Trays ' + (top + 1) + ' to ' + s.rows + ' are empty.');
+      if (top === s.rows - 1) lines.push('Floor ' + s.rows + ' is empty.');
+      else if (top < s.rows) lines.push('Floors ' + (top + 1) + ' to ' + s.rows + ' are empty.');
       lines.push(scoreWords(s));
       return lines.join(' ');
     }

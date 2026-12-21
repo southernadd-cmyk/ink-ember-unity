@@ -170,9 +170,9 @@
   }
   function spotChoice(c) {
     const open = openSpots()[c], z = landingOf(c);
-    // big and sub: what the command bar paints (B3 over "tray 2"); the label is what's read and spoken.
+    // big and sub: what the command bar paints (B3 over "floor 2"); the label is what's read and spoken.
     return { id: 'c' + c, label: spotLabel(c), spots: [c], mark: tower() ? W.spotCode(game, c) : 'COLUMN ' + (c + 1), disabled: !open, act: () => play(c),
-      big: tower() ? W.spotCode(game, c) : String(c + 1), sub: !open ? (z < 0 ? 'full' : 'not now') : (tower() ? 'tray ' : 'row ') + (z + 1) };
+      big: tower() ? W.spotCode(game, c) : String(c + 1), sub: !open ? (z < 0 ? 'full' : 'not now') : (tower() ? 'floor ' : 'row ') + (z + 1) };
   }
   // ── Your hand ─────────────────────────────────────────────
   // A tile for the plain counter, each chip and the seal. Choosing one readies it (choose it again, or
@@ -237,7 +237,7 @@
     const first = choices.find(c => !c.disabled);
     show({
       id: 'row', board: true, title: 'Row ' + letter(y), say: 'Row ' + letter(y) + '.', keepId: keepId || (first ? first.id : null),
-      paragraphs: ['Row ' + letter(y) + ', counting from the front. Choose a spot: your ' + (armed === 'plain' ? 'counter' : kindName(armed)) + ' falls to the lowest empty tray.'].concat(CHIPS_IN_PLAY ? [{ text: W.kitWords(game), className: 'note' }] : []),
+      paragraphs: ['Row ' + letter(y) + ', counting from the front. Choose a spot: your ' + (armed === 'plain' ? 'counter' : kindName(armed)) + ' falls to the lowest empty floor.'].concat(CHIPS_IN_PLAY ? [{ text: W.kitWords(game), className: 'note' }] : []),
       choices,
     });
   }
@@ -307,7 +307,7 @@
       const band = rowBand >= 0 ? '<b class="band" style="--row:' + (d - 1 - rowBand) + '"></b>' : '';
       const letters = k === 0 ? '<span class="letters">' + [...Array(d).keys()].reverse().map(letter).map(t => '<em>' + t + '</em>').join('') + '</span>' : '';
       const numbers = r === 0 ? '<span class="numbers">' + [...Array(w).keys()].map(x => '<em>' + (x + 1) + '</em>').join('') + '</span>' : '';
-      maps.push('<div class="tray"><p>Tray ' + (z + 1) + '</p><div class="map" style="--d:' + d + '"><span class="kanji">' + (KANJI[z] || '') + '</span>' + band + cells + letters + numbers + '</div></div>');
+      maps.push('<div class="floor"><p>Floor ' + (z + 1) + '</p><div class="map" style="--d:' + d + '"><span class="kanji">' + (KANJI[z] || '') + '</span>' + band + cells + letters + numbers + '</div></div>');
     }
     box.innerHTML = maps.join('');
   }
@@ -406,7 +406,7 @@
       { id: 'settings', label: 'Settings', act: () => showSettings(() => showMain('settings')) },
       { id: 'exit', label: 'Exit game', act: exitGame },
     );
-    const paras = ['Four in a row, in three dimensions. Drop counters into a tower of steamer trays: every four you make turns to stone and scores a line.'];
+    const paras = ['Four in a row, in three dimensions. Drop counters into a garden pagoda, floor by floor: every four you make turns to stone and scores a line.'];
     if (failed) paras.push({ text: 'The board could not be loaded on this device. ' + failed, className: 'note' });
     else if (!ready) paras.push({ text: 'The board is loading. You can look at How to play and Settings meanwhile.', className: 'note' });
     if (saved) paras.push({ text: 'You have a game in progress against ' + saved.rivalName + ': lines, you ' + saved.playerScore + ', rival ' + saved.rivalScore + '.', className: 'note' });
@@ -496,7 +496,7 @@
     else if (armed !== 'plain') paras.push('Choose a ' + W.chooseWord(game) + ' for your ' + kindName(armed) + '. ' + W.chipById(armed).summary);
     else {
       paras.push(tower()
-        ? 'Choose a spot to drop your counter: it falls to the lowest empty tray. Fours count in any direction: across a tray, up a stack, or through the tower.'
+        ? 'Choose a spot to drop your counter: it falls to the lowest empty floor. Fours count in any direction: across a floor, up a stack, or through the tower.'
         : 'Choose a column to drop your counter. A four of your counters turns to stone and scores a line.');
       if (game.forcedColumn >= 0) paras.push({ text: 'Order up! You must play in ' + W.spotWord(game, game.forcedColumn) + ' this turn.', className: 'note' });
       else if (game.lockedColumn >= 0) paras.push({ text: W.spotName(game, game.lockedColumn) + ' is locked for you this turn.', className: 'note' });
@@ -567,7 +567,7 @@
     const again = (id, msg) => setTimeout(() => showView(id, msg), 60);   // after Unity reports the turn
     show({
       id: 'view', board: true, title: 'Turn the tower', keepId, redraw: !!keepId, focusId: keepId, say: said || (keepId ? null : 'Turn the tower.'),
-      paragraphs: ['Turn the tower a quarter at a time to see behind it. The tray maps always keep row A at the front.'],
+      paragraphs: ['Turn the tower a quarter at a time to see behind it. The floor maps always keep row A at the front.'],
       choices: [
         { id: 'left', label: 'Turn left', big: '←', sub: 'turn left', act: () => { send('TurnView', 'left'); again('left', 'Turned left.'); } },
         { id: 'right', label: 'Turn right', big: '→', sub: 'turn right', act: () => { send('TurnView', 'right'); again('right', 'Turned right.'); } },
@@ -614,7 +614,7 @@
     choices.push({ id: 'back', label: 'Back', act: () => showMain('puzzles') });
     const done = W.PUZZLES.filter(p => has('puzzles', p.id)).length;
     show({ id: 'puzzles', title: 'Puzzles', keepId, say: 'Puzzles. ' + done + ' of ' + W.PUZZLES.length + ' solved.',
-      paragraphs: ['A set position on the steamer tower. Make a line within the moves given, whatever The Monk plays. Each has one answer.', done + ' of ' + W.PUZZLES.length + ' solved.'],
+      paragraphs: ['A set position on the garden pagoda. Make a line within the moves given, whatever The Monk plays. Each has one answer.', done + ' of ' + W.PUZZLES.length + ' solved.'],
       choices });
   }
   function showChallenges() {
@@ -712,17 +712,17 @@
     if (!tower()) {
       for (let c = 0; c < game.columns; c++) choices.push({ id: 'r' + c, label: 'Column ' + (c + 1), act: () => again('r' + c, W.columnWords(game, c)) });
     } else if (row < 0) {
-      for (let z = 0; z < game.rows; z++) choices.push({ id: 't' + z, label: 'Tray ' + (z + 1), act: () => again('t' + z, W.trayWords(game, z)) });
+      for (let z = 0; z < game.rows; z++) choices.push({ id: 't' + z, label: 'Floor ' + (z + 1), act: () => again('t' + z, W.trayWords(game, z)) });
       for (let y = 0; y < game.depth; y++) choices.push({ id: 's' + y, label: 'Stacks in row ' + letter(y), act: () => showReview('k' + y * game.width, 'Stacks in row ' + letter(y) + '.', y) });
     } else {
       for (let x = 0; x < game.width; x++) {
         const c = row * game.width + x;
         choices.push({ id: 'k' + c, label: 'Stack ' + W.spotCode(game, c), act: () => again('k' + c, W.columnWords(game, c)) });
       }
-      choices.push({ id: 'up', label: 'Other trays and rows', act: () => showReview('s' + row, null, -1) });
+      choices.push({ id: 'up', label: 'Other floors and rows', act: () => showReview('s' + row, null, -1) });
     }
     choices.push({ id: 'back', label: 'Back', act: () => showPause('review') });
-    const what = tower() ? 'Choose a tray to hear it, or a row to hear its stacks from the bottom up.' : 'Choose a column to hear it from the bottom up.';
+    const what = tower() ? 'Choose a floor to hear it, or a row to hear its stacks from the bottom up.' : 'Choose a column to hear it from the bottom up.';
     show({
       id: 'review', title: tower() ? 'Review the tower' : 'Review a column', redraw: !!keepId, keepId, focusId: keepId, say: said || (keepId ? null : tower() ? 'Review the tower.' : 'Review a column.'),
       paragraphs: [said || what, W.scoreWords(game)],
@@ -779,10 +779,10 @@
 
   // ── How to play ───────────────────────────────────────────
   const HOW = [
-    ['The aim', ['Drop counters into the steamer tower. Each spot is a stack of trays: your counter falls to the lowest empty tray.', 'Make four of your counters in a line to score. Lines run across a tray, up a stack, or diagonally through the tower from tray to tray. First to the target wins: two lines, or three on the big tower.']],
+    ['The aim', ['Drop counters into the garden pagoda. Each spot is a shaft through every floor: your counter falls to the lowest empty floor.', 'Make four of your counters in a line to score. Lines run across a floor, up a stack, or diagonally through the tower from floor to floor. First to the target wins: two lines, or three on the big tower.']],
     ['Stone', ['A scoring four turns to stone. Stones stay in the tower, but they can\'t be part of another line, so they block lines through them.', 'If the tower fills up, whoever has more lines wins. Equal lines is a draw.']],
     ['Naming spots', ['Spots are named like a map: a letter for the row, A at the front, and a number from the left. So B3 is the second row back, third from the left.', 'To play, choose a row, then a spot in that row. Each choice lights up on the tower. Back to rows takes you back.']],
-    ['Seeing the tower', ['Beside the tower, Tray by tray shows each tray as a map, lowest at the bottom left, always with row A at the front: the spot you are choosing is ringed in every tray, with a solid ring on the tray it lands on. Turn the tower turns the tower a quarter at a time.', 'Describe board reads the tower tray by tray. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
+    ['Seeing the tower', ['Beside the tower, Floor by floor shows each floor as a map, lowest at the bottom left, always with row A at the front: the spot you are choosing is ringed in every floor, with a solid ring on the floor it lands on. Turn the tower turns the tower a quarter at a time.', 'Describe board reads the tower floor by floor. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
     ...(CHIPS_IN_PLAY ? [['Chips', ['Each side has two chips, used once each. A Chilli locks a spot next to it, and a Spark locks its own spot, for the other side\'s next turn. Use them to stop a block, or to keep a spot for yourself.', 'Your hand sits at the left of the bar on your turn: Plain, Chilli and Spark. Choose one to ready it; the board lights where it can go. Then choose its spot. Choose it again, or Plain, to put it back.']]] : []),
     ['Puzzles and challenges', ['Puzzles set up a tower for you to finish: make a line within one, two or three moves, whatever the Monk plays. Hint helps; each puzzle has one answer.', 'Challenges are goals across your matches, like scoring a line through the tower or winning when the rival started. Take back undoes your last move and the rival\'s reply, except in puzzles.']],
     ['Pictures', ['The rivals are old Noh masks, and the hills behind the tower are a painting by Kano Motonobu. All are public domain, from The Metropolitan Museum of Art, New York.']],

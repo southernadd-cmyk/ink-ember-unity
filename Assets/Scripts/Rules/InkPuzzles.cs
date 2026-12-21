@@ -33,19 +33,19 @@ namespace InkEmber.Rules
         // Found by `dotnet run --project RulesTests -- puzzles`; RulesTests checks each one.
         public static readonly Puzzle[] All =
         {
-            new Puzzle { Id = "p1", Title = "Corner to corner", Moves = 1, Hint = "Lines run diagonally across a tray too. Look at tray 1.",
+            new Puzzle { Id = "p1", Title = "Corner to corner", Moves = 1, Hint = "Lines run diagonally across a floor too. Look at floor 1.",
                 Cells = "ryry.....y.ryry...............r................................." },
-            new Puzzle { Id = "p2", Title = "Up a stack", Moves = 1, Hint = "Count the counters in each stack, from tray 1 up.",
+            new Puzzle { Id = "p2", Title = "Up a stack", Moves = 1, Hint = "Count the counters in each stack, from floor 1 up.",
                 Cells = "yyyr.r..ryyr..ry...r....ryyr.............ryr...............y...." },
-            new Puzzle { Id = "p3", Title = "Through the tower", Moves = 1, Hint = "A line can run from a corner of tray 1 to the opposite corner of tray 4.",
+            new Puzzle { Id = "p3", Title = "Through the tower", Moves = 1, Hint = "A line can run from a corner of floor 1 to the opposite corner of floor 4.",
                 Cells = "yr.y.yr.rryry.rrry.y.yr.yy.ry.y.ry.r.y...r.r....yr.y.r...r.y...." },
             new Puzzle { Id = "p4", Title = "Two at once", Moves = 2, Hint = "Make two lines that each need one more counter. The rival can only block one.",
                 Cells = "yyr.....yyyrr....rr............................................." },
-            new Puzzle { Id = "p5", Title = "Two at once, higher up", Moves = 2, Hint = "The answer is on tray 3. What does your counter there threaten?",
+            new Puzzle { Id = "p5", Title = "Two at once, higher up", Moves = 2, Hint = "The answer is on floor 3. What does your counter there threaten?",
                 Cells = "y..ryr..ryryry.yy...ry..ryyy.r.r....rr..y..r...................." },
             new Puzzle { Id = "p6", Title = "Three moves", Moves = 3, Hint = "Make a threat the rival must block, and let the block set up your next one.",
                 Cells = "yryy..r.ryr.yyr.r.....r..rr.yyy.............yy..............rr.." },
-            new Puzzle { Id = "p7", Title = "Three moves, a crowded tower", Moves = 3, Hint = "Start low, on tray 1. Watch what each block hands you.",
+            new Puzzle { Id = "p7", Title = "Three moves, a crowded tower", Moves = 3, Hint = "Start low, on floor 1. Watch what each block hands you.",
                 Cells = "ryyy.y..yry.yrrry..r.y...yr.yryr...r.r...yr.ry.y.....r...yr.yr.r" },
         };
 
