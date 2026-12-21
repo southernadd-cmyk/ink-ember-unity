@@ -1088,7 +1088,7 @@ namespace InkEmber
                 Vector2 m = labelStyle.CalcSize(new GUIContent(text));
                 // Sized from the font size, not CalcSize's height: Kalam's tall line box made square tags.
                 float h = labelStyle.fontSize * 1.45f;
-                float w = Mathf.Max(m.x + labelStyle.fontSize * 0.8f, h * 1.1f);
+                float w = Mathf.Max(m.x + labelStyle.fontSize * (text.Length > 2 ? 1.3f : 0.8f), h * 1.1f);   // longer words need room inside the brushed rim
                 float x0 = rightAlign ? sp.x - w : sp.x - w / 2f;
                 x0 = Mathf.Clamp(x0, 4f, Screen.width - w - 4f);   // never off the edge of the screen
                 var box = new Rect(x0, Screen.height - sp.y - h / 2f, w, h);
