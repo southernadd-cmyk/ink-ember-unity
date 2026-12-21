@@ -290,7 +290,7 @@
       { id: 'settings', label: 'Settings', act: () => showSettings(() => showMain('settings')) },
       { id: 'exit', label: 'Exit game', act: exitGame },
     );
-    const paras = ['A four-in-a-row duel at a neighbourhood food shop, played on a tower of bamboo steamers. Each four you make turns to stone and scores a line.'];
+    const paras = ['Four in a row, in three dimensions. Drop counters into a tower of steamer trays: every four you make turns to stone and scores a line.'];
     if (failed) paras.push({ text: 'The board could not be loaded on this device. ' + failed, className: 'note' });
     else if (!ready) paras.push({ text: 'The board is loading. You can look at How to play and Settings meanwhile.', className: 'note' });
     if (saved) paras.push({ text: 'You have a game in progress against ' + saved.rivalName + ': lines, you ' + saved.playerScore + ', rival ' + saved.rivalScore + '.', className: 'note' });

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "ink-ember",
   "title": "Ink & Ember",
-  "description": "A four-in-a-row duel at a neighbourhood food shop. Each four you make turns to stone and scores a line; first to two lines wins.",
+  "description": "Four in a row, in three dimensions. Every four you make turns to stone and scores a line; first to two lines wins.",
   "version": "0.2",
   "launchPath": "./",
   "image": "cover.svg",
