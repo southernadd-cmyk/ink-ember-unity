@@ -118,6 +118,7 @@
     send('SetReducedMotion', reducedMotion() ? '1' : '0');
     send('RequestState');
     if (current && current.id === 'main') showMain(null, true);
+    if (current && current.id === 'puzzles') showPuzzles();   // its list was greyed while the board loaded
   };
 
   // Every change Unity makes arrives here.

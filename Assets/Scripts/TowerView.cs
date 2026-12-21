@@ -975,28 +975,23 @@ namespace InkEmber
                 return;
             }
             InsetLabels();
-            // Numbers on the front and back edges, letters on both sides, so they read from any turn.
+            // Numbers along the edge nearest the camera, letters along the nearer side: one set each, on
+            // paper tags, so none show through the cage. Turning the tower moves them to the new near edges.
+            Vector3 eye = root.InverseTransformPoint(cam.transform.position);
+            float nz = eye.z < 0f ? -ez : ez, nx = eye.x < 0f ? -ex : ex;
             for (int x = 0; x < width; x++)
-            {
-                float px = (x - (width - 1) / 2f) * Spot;
-                Label(new Vector3(px, 0f, -ez - 0.6f), (x + 1).ToString());
-                Label(new Vector3(px, 0f, ez + 0.6f), (x + 1).ToString(), 0.7f);
-            }
+                Label(new Vector3((x - (width - 1) / 2f) * Spot, 0f, nz + Mathf.Sign(nz) * 0.62f), (x + 1).ToString(), 0.9f, true);
             for (int y = 0; y < depth; y++)
-            {
-                float pz = (y - (depth - 1) / 2f) * Spot;
-                Label(new Vector3(-ex - 0.6f, 0f, pz), ((char)('A' + y)).ToString());
-                Label(new Vector3(ex + 0.6f, 0f, pz), ((char)('A' + y)).ToString(), 0.7f);
-            }
-            // Tray numbers up the corner post that is furthest left on screen.
+                Label(new Vector3(nx + Mathf.Sign(nx) * 0.62f, 0f, (y - (depth - 1) / 2f) * Spot), ((char)('A' + y)).ToString(), 0.9f, true);
+            // Floor numbers beside the corner post furthest left on screen, set out from it.
             Vector3 best = Vector3.zero; float left = float.MaxValue;
             foreach (Vector3 corner in new[] { new Vector3(-ex, 0, -ez), new Vector3(ex, 0, -ez), new Vector3(-ex, 0, ez), new Vector3(ex, 0, ez) })
             {
-                Vector3 sp = cam.WorldToScreenPoint(corner);
+                Vector3 sp = cam.WorldToScreenPoint(root.TransformPoint(corner));
                 if (sp.x < left) { left = sp.x; best = corner; }
             }
-            Vector3 outward = new Vector3(Mathf.Sign(best.x), 0f, Mathf.Sign(best.z)) * 0.55f;
-            for (int z = 0; z < height; z++) Label(best + outward + Vector3.up * (z * Layer + Layer / 2f), "Floor " + (z + 1), 0.7f);
+            Vector3 outward = new Vector3(Mathf.Sign(best.x), 0f, Mathf.Sign(best.z)) * 0.8f;
+            for (int z = 0; z < height; z++) Label(best + outward + Vector3.up * (z * Layer + Layer / 2f), "Floor " + (z + 1), 0.72f, true, true);
             HighlightTag();
         }
 
@@ -1040,12 +1035,33 @@ namespace InkEmber
             labelStyle.fontSize = before;
         }
 
-        void Label(Vector3 world, string text, float size = 1f)
+        // A label in the scene. tag: on a small paper tag with an ink edge, so it reads over the cage and the wash.
+        // rightAlign: the tag ends at the point instead of centring on it (floor numbers, left of the post).
+        void Label(Vector3 world, string text, float size = 1f, bool tag = false, bool rightAlign = false)
         {
             Vector3 sp = cam.WorldToScreenPoint(root.TransformPoint(world));
             if (sp.z <= 0f) return;
             int before = labelStyle.fontSize;
             labelStyle.fontSize = Mathf.Max(10, Mathf.RoundToInt(before * size));
+            if (tag)
+            {
+                if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
+                Vector2 m = labelStyle.CalcSize(new GUIContent(text));
+                float padX = labelStyle.fontSize * 0.32f, padY = labelStyle.fontSize * 0.06f;
+                float w = Mathf.Max(m.x + padX * 2f, m.y * 1.05f), h = m.y + padY * 2f;
+                float x0 = rightAlign ? sp.x - w : sp.x - w / 2f;
+                var box = new Rect(x0, Screen.height - sp.y - h / 2f, w, h);
+                Color was = GUI.color;
+                GUI.color = new Color(Ink.r, Ink.g, Ink.b, 0.7f);
+                GUI.DrawTexture(new Rect(box.x - 1.5f, box.y - 1.5f, box.width + 3f, box.height + 3f), white);
+                GUI.color = new Color(PaperColour.r, PaperColour.g, PaperColour.b, 0.95f);
+                GUI.DrawTexture(box, white);
+                GUI.color = was;
+                labelStyle.normal.textColor = Ink;
+                GUI.Label(box, text, labelStyle);
+                labelStyle.fontSize = before;
+                return;
+            }
             var r = new Rect(sp.x - 60f, Screen.height - sp.y - 16f, 120f, 32f);
             labelStyle.normal.textColor = PaperColour;
             GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), text, labelStyle);

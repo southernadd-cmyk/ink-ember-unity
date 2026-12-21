@@ -178,7 +178,7 @@ html.hc #score::before { background: #fff; }
   .seal.you { background: var(--sumi); color: var(--washi); box-shadow: inset 0 0 0 3px var(--sumi), inset 0 0 0 5px var(--washi); }
   .seal.rival { background: #c0442c; color: #fbf3e4; transform: rotate(2deg); box-shadow: inset 0 0 0 3px #c0442c, inset 0 0 0 5px #fbf3e4; }
   /* Under the seals, not beside them: beside them it ran into the status line under the banner. */
-  #hud-note { flex-basis: 100%; max-width: min(10em, 19vw); font-weight: 700; font-size: .9rem; color: #2b261e; line-height: 1.3; }
+  #hud-note { flex-basis: 100%; max-width: min(10em, 19vw); text-shadow: 0 0 3px #f6efdd, 0 0 7px #f6efdd, 0 0 12px #f6efdd; font-weight: 700; font-size: .9rem; color: #2b261e; line-height: 1.3; }
   #hud-note:empty { display: none; }
 
   #app.board #side { position: static; transform: none; width: auto; max-height: none; overflow: visible; padding: 0; background: none; box-shadow: none; }
@@ -189,6 +189,7 @@ html.hc #score::before { background: #fff; }
   /* Under the banner, narrow enough to clear the seals, two lines at most: the full words are spoken,
      and a long read-out opens on the paper card. */
   #app.board #status { top: calc(2.4vh + clamp(1.8rem, 5.8vh, 3.4rem) * 1.9); bottom: auto; width: min(40em, 46vw); font-size: .95rem; line-height: 1.35; color: #2b261e;
+    text-align: left; padding: .3em .8em .35em; box-sizing: border-box; background: rgba(246,239,221,.86); border-left: 4px solid #c0442c; border-radius: 0 3px 3px 0;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   #app.board #readout:not([hidden]) { display: block; position: absolute; z-index: 3; left: 3vw; top: 22vh; width: min(32em, 46vw); max-height: 52vh; overflow: auto;
     padding: 1em 1.3em; white-space: pre-line; font-size: .95rem; line-height: 1.45; color: var(--sumi);
@@ -231,7 +232,7 @@ html.hc #score::before { background: #fff; }
   @keyframes mask-nod { 30% { transform: translateY(5px) rotate(3deg); } }
   @keyframes mask-shake { 20% { transform: rotate(-7deg); } 50% { transform: rotate(6deg); } 80% { transform: rotate(-3deg); } }
   @media (prefers-reduced-motion: reduce) { #rival .mask { animation: none !important; transition: none !important; } }
-  #rival p { margin: 0; padding: .45em .8em .5em; max-width: 15em; background: rgba(246,239,221,.95); box-shadow: 0 0 0 3px var(--sumi); font-size: .9rem; line-height: 1.3; color: var(--sumi); text-align: right; }
+  #rival p { margin: 0; padding: .45em .8em .5em; max-width: 15em; background: rgba(246,239,221,.95); box-shadow: 0 0 0 3px var(--sumi); font-size: .9rem; line-height: 1.3; color: var(--sumi); text-align: left; }
   #rival p b { display: block; font-family: var(--display); font-weight: 400; font-size: 1.05rem; }
   #rival p span { font-style: italic; }
   /* Your hand (Plain, Chilli, Spark), in the bar on the left, in place of the words (kept for screen readers). */
@@ -245,7 +246,7 @@ html.hc #score::before { background: #fff; }
   #app.board #hand .tile.scan-hi::before { display: none; }
 
   /* Tray by tray, right of the tower. */
-  #app.tower-board #trays:not([hidden]) { display: grid; position: absolute; z-index: 2; left: 55vw; right: 4vw; top: 19vh; bottom: 23vh;
+  #app.tower-board #trays:not([hidden]) { display: grid; position: absolute; z-index: 2; left: 55vw; right: 4vw; top: 23vh; bottom: 22vh;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 3.2vh 3vw; align-content: center; }
   .tray { display: flex; flex-direction: column; gap: .5vh; min-height: 0; }
   .tray p { align-self: flex-start; margin: 0; padding: .12em .45em .2em; font-family: var(--display); font-size: clamp(1rem, 3vh, 1.7rem); line-height: 1; color: var(--sumi); background: rgba(246,239,221,.92); border-radius: 2px; }
@@ -273,10 +274,11 @@ html.hc #score::before { background: #fff; }
   #trays.playable .cell.here.empty:not(.lit):not(.lands):not(.win):not(.threat):not(.gift) { height: 76%; background: radial-gradient(circle, rgba(20,17,13,.22) 0 14%, transparent 15%); }
   #trays.playable .cell.here:hover { height: 76%; background: rgba(224,82,58,.35); box-shadow: 0 0 0 4px #c0442c; }
   .cell.last::before { content: ""; position: absolute; inset: 38%; border-radius: 50%; background: var(--washi); }
-  .letters, .numbers { position: absolute; display: flex; font-weight: 700; font-size: .78rem; color: var(--sumi); }
-  .letters { left: -1.4em; top: 4%; bottom: 4%; flex-direction: column; justify-content: space-around; }
-  .numbers { left: 4%; right: 4%; bottom: -1.7em; justify-content: space-around; }
-  .letters em, .numbers em { font-style: normal; }
+  /* Row letters and spot numbers: on small paper chips so they read over the wash. */
+  .letters, .numbers { position: absolute; display: flex; font-family: var(--display); font-size: clamp(.85rem, 2.1vh, 1.1rem); line-height: 1; color: var(--sumi); }
+  .letters { left: -1.9em; top: 4%; bottom: 4%; flex-direction: column; justify-content: space-around; align-items: center; }
+  .numbers { left: 4%; right: 4%; bottom: -1.75em; justify-content: space-around; }
+  .letters em, .numbers em { font-style: normal; min-width: 1.25em; padding: .14em .2em .1em; text-align: center; background: rgba(246,239,221,.92); border-radius: 3px; box-shadow: 0 0 0 1.5px rgba(20,17,13,.55); }
 
   html.hc #wash { display: none; }
   html.hc #app.board::after { background: #000; }
