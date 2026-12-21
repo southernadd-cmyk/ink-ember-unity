@@ -1,0 +1,5 @@
+<!-- Keep all of the game's own code when the build strips unused code: the page calls InkGame's
+     methods by name (SendMessage), which the stripper cannot see. Engine and .NET code is still stripped. -->
+<linker>
+  <assembly fullname="Assembly-CSharp" preserve="all"/>
+</linker>

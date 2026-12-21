@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -65,6 +66,11 @@ namespace InkEmber.Editor
                 // older build with newer code (that crashed on load: "memory access out of bounds").
                 PlayerSettings.WebGL.nameFilesAsHashes = true;
                 PlayerSettings.SplashScreen.show = false;          // no black splash before the painting
+                // Smaller download and faster start: IL2CPP built for size, unused engine and .NET code stripped.
+                // Assets/link.xml keeps all of our own code (the page calls it by name).
+                PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, Il2CppCodeGeneration.OptimizeSize);
+                PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.WebGL, ManagedStrippingLevel.High);
+                PlayerSettings.stripEngineCode = true;
                 string output = Path.GetFullPath("build/WebGL");
                 Directory.CreateDirectory(output);
                 BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
