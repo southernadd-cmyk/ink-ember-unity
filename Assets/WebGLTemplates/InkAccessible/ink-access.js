@@ -13,7 +13,7 @@
   const store = GameStore.createStore(GameStore.profileFrom(location.search, window), localStorage);
   const scan = ScanCore.defaultPrefs();
   const voice = { enabled: true, voiceName: null, voiceIndex: 0, rate: 1, pitch: 1, volume: 1 };
-  const display = { contrast: null, text: null, print: false };
+  const display = { contrast: null, text: null, print: false, sound: true };
   (function loadPrefs() {
     const p = store.read('prefs') || {};
     if (p.scan) Object.assign(scan, pick(p.scan, ['mode', 'interval', 'brake', 'parking', 'parkLoops', 'filter', 'wait']));
@@ -22,7 +22,16 @@
     if ([true, false, null].includes(d.contrast)) display.contrast = d.contrast;
     if (['standard', 'large', null].includes(d.text)) display.text = d.text;
     if (typeof d.print === 'boolean') display.print = d.print;
+    if (typeof d.sound === 'boolean') display.sound = d.sound;
   })();
+  const Sound = window.InkSound || { wake() {}, play() {}, enabled: false };
+  Sound.enabled = display.sound;
+  const sfx = (kind, opts, delay) => { if (display.sound) Sound.play(kind, opts, delay); };
+  // Browsers start sound only after a press.
+  document.addEventListener('keydown', () => Sound.wake(), true);
+  document.addEventListener('pointerdown', () => Sound.wake(), true);
+  const record = (key, id) => { const set = store.read(key) || {}; if (set[id]) return false; set[id] = Date.now(); store.write(key, set); return true; };
+  const has = (key, id) => !!(store.read(key) || {})[id];
   function pick(obj, keys) { const o = {}; for (const k of keys) if (obj[k] !== undefined) o[k] = obj[k]; return o; }
   function savePrefs() { store.write('prefs', { scan, voice }); }
   const savedMatch = () => { const m = store.read('match'); return W.validSave(m) ? m : null; };
@@ -116,9 +125,11 @@
     const before = game;
     game = s;
     if (!active) return;                 // Unity's fresh board on load, before the player starts
-    if (s.ended) { active = false; store.remove('match'); send('SetPaused', '0'); showOver(); return; }
+    if (s.ended) { noticeChange(before, s); active = false; if (!s.puzzle) store.remove('match'); send('SetPaused', '0'); showOver(); return; }
     const save = W.toSave(s);                        // offered only at the start of your turn
     if (save) store.write('match', save);
+    if (s.save && s.playerTurn && history[history.length - 1] !== s.save) history.push(s.save);
+    noticeChange(before, s);
     if (!s.playerTurn) armed = 'plain';
     $('status').textContent = s.message;
     if (before && before.owners.join() !== s.owners.join()) clearReadCard();   // a move was made: old words are stale
@@ -137,6 +148,11 @@
   // seven columns directly.
   const letter = y => String.fromCharCode(65 + y);
   const tower = () => !!game && W.isTower(game);
+  const twoPlayer = () => !!game && game.rival === 'friend';
+  const inPuzzle = () => !!game && !!game.puzzle;
+  // Who is to play, in words: "You", or Ink / Ember in a two-player game.
+  const mover = () => twoPlayer() ? (game.turnSide === 2 ? 'Ember' : 'Ink') : 'You';
+  const sideNames = () => twoPlayer() ? ['Ink', 'Ember'] : ['You', game ? game.rivalName : 'The rival'];
   const yourTurn = () => active && !paused && !!game && game.playerTurn && !game.ended;
   // What a spot choice plays: 'plain', a chip id, or 'seal'.
   let armed = 'plain';
@@ -173,8 +189,8 @@
     ember: '<path d="M24 6c3 7 12 11 12 22a12 12 0 0 1-24 0c0-6 3-9 5-12 1 4 3 6 5 6-2-6 0-11 2-16z" fill="#d4502c" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M24 40c-4 0-6-3-5-7 1 2 3 3 4 2-1-3 1-6 3-8 1 4 4 6 3 9-1 2-3 4-5 4z" fill="#f2c14e"/>',
     seal: '<rect x="10" y="12" width="28" height="28" rx="3" fill="#b83a24" stroke="currentColor" stroke-width="2.2"/><path d="M17 20h14M24 20v13M17 33h14M18 26h12" stroke="#f3ead8" stroke-width="2.4" stroke-linecap="round"/>',
   };
-  // Chips and seals are out of play for now (Unity deals none); the hand comes back with them.
-  const CHIPS_IN_PLAY = false;
+  // Two chips each, Chilli and Spark (Unity deals them); no seals.
+  const CHIPS_IN_PLAY = true;
   function handTiles() {
     if (!CHIPS_IN_PLAY || !game || !yourTurn() || game.choices.length) return [];
     const kinds = W.moveKinds(game), tiles = [];
@@ -240,7 +256,10 @@
   function drawHud() {
     $('seal-you').textContent = game.playerScore;
     $('seal-rival').textContent = game.rivalScore;
-    $('hud-note').textContent = 'first to ' + game.target + ' line' + (game.target === 1 ? '' : 's') + ' · vs ' + game.rivalName;
+    $('seal-you-name').textContent = twoPlayer() ? 'INK' : 'YOU';
+    $('seal-rival-name').textContent = twoPlayer() ? 'EMBER' : game.puzzle ? 'CHEF' : 'RIVAL';
+    $('hud-note').textContent = game.puzzle ? 'puzzle · ' + game.puzzleLeft + (game.puzzleLeft === 1 ? ' move left' : ' moves left')
+      : 'first to ' + game.target + ' line' + (game.target === 1 ? '' : 's') + ' · ' + (twoPlayer() ? 'two players' : 'vs ' + game.rivalName);
   }
   // Tray by tray: each tray of the tower as a small ink map, lowest at the bottom left, row A at the
   // front. The spots the scan is on are ringed in every tray, and filled where a counter would land.
@@ -329,6 +348,7 @@
     $('app').classList.toggle('board', !!spec.board && !!game);
     $('app').classList.toggle('tower-board', !!spec.board && tower());
     if (spec.board && game) drawHud();
+    drawFace(W.RIVALS.find(x => x.id === (game && game.puzzle ? 'chef' : lastRival)) || W.RIVALS[0]);
     const box = $('choices');
     const side = spec.choices.map(c => {
       const b = document.createElement('button');
@@ -354,6 +374,7 @@
     });
     $('hand').replaceChildren(...hand.map(i => i.el));
     $('hand').hidden = !hand.length;
+    $('app').classList.toggle('has-hand', !!spec.board && hand.length > 0);
     // Scan order: the places first (rows or columns), then your hand, then everything else.
     const lead = spec.lead || 0;
     const items = side.slice(0, lead).concat(hand, side.slice(lead));
@@ -379,6 +400,8 @@
       newGame();
     } });
     choices.push(
+      { id: 'puzzles', label: 'Puzzles', act: () => showPuzzles() },
+      { id: 'challenges', label: 'Challenges', act: () => showChallenges() },
       { id: 'how', label: 'How to play', act: () => showHowTo(0, () => showMain('how')) },
       { id: 'settings', label: 'Settings', act: () => showSettings(() => showMain('settings')) },
       { id: 'exit', label: 'Exit game', act: exitGame },
@@ -392,17 +415,32 @@
 
   // New game: choose who sits down opposite, then the board.
   function newGame(keepId = null) {
-    const choices = W.RIVALS.map(r => ({ id: r.id, label: r.name, speak: r.name + '. ' + r.teaches, act: () => chooseBoard(r.id) }));
+    const all = W.RIVALS.concat([W.FRIEND]);
+    const choices = all.map(r => ({ id: r.id, label: r.name, speak: r.name + '. ' + r.teaches, act: () => chooseBoard(r.id) }));
     choices.push({ id: 'back', label: 'Back', act: () => showMain('new') });
     show({
       id: 'rivals', title: 'Choose a rival', keepId, say: 'Choose a rival.',
-      paragraphs: W.RIVALS.map(r => r.name + ': ' + r.teaches),
+      paragraphs: all.map(r => r.name + ': ' + r.teaches),
       choices,
+    });
+  }
+  // Who starts: going first is an advantage, and changes which trays each side can claim.
+  function chooseFirst(rivalId, board) {
+    const friend = rivalId === 'friend', r = W.RIVALS.find(x => x.id === rivalId);
+    const other = friend ? 'Ember' : r ? r.name : 'The rival';
+    show({
+      id: 'first', title: 'Who starts?', keepId: 'you', say: 'Who starts?',
+      paragraphs: ['Going first is an advantage. Going second, you get to answer every move.'],
+      choices: [
+        { id: 'you', label: (friend ? 'Ink' : 'You') + ' start' + (friend ? 's' : ''), act: () => startGame(rivalId, board, 'you') },
+        { id: 'rival', label: other + ' starts', act: () => startGame(rivalId, board, 'rival') },
+        { id: 'back', label: 'Back', act: () => chooseBoard(rivalId) },
+      ],
     });
   }
   let lastRival = 'regular', lastBoard = 'tower4';
   function chooseBoard(rivalId) {
-    const choices = W.BOARDS.map(b => ({ id: b.id, label: b.name, speak: b.name + '. ' + b.detail, act: () => startGame(rivalId, b.id) }));
+    const choices = W.BOARDS.map(b => ({ id: b.id, label: b.name, speak: b.name + '. ' + b.detail, act: () => chooseFirst(rivalId, b.id) }));
     choices.push({ id: 'back', label: 'Back', act: () => newGame(rivalId) });
     show({
       id: 'boards', title: 'Choose a board', keepId: lastBoard, say: 'Choose a board.',
@@ -410,14 +448,28 @@
       choices,
     });
   }
-  function startGame(id, board = lastBoard) {
-    lastRival = id; lastBoard = board; active = true; paused = false; waiting = true; armed = 'plain';
-    send('ResetGame', id + '|' + board);
+  let lastFirst = 'you';
+  function startGame(id, board = lastBoard, first = lastFirst) {
+    lastRival = id; lastBoard = board; lastFirst = first; active = true; paused = false; waiting = true; armed = 'plain';
+    history = []; used = new Set(); face('start');
+    send('ResetGame', id + '|' + board + '|' + first);
+  }
+  function startPuzzle(id) {
+    active = true; paused = false; waiting = true; armed = 'plain'; history = []; used = new Set();
+    send('StartPuzzle', id);
+  }
+  // The positions at the start of your recent turns: Take back returns to the one before this turn.
+  let history = [], used = new Set();
+  function takeBack() {
+    if (history.length < 2) return;
+    history.pop();
+    armed = 'plain';
+    send('LoadState', history[history.length - 1] + '~takeback');
   }
   function continueGame() {
     const saved = savedMatch();
     if (!saved) { showMain(); return; }
-    active = true; paused = false; waiting = true; armed = 'plain';
+    active = true; paused = false; waiting = true; armed = 'plain'; history = []; used = new Set();
     lastRival = saved.save.split('~')[0];
     send('LoadState', saved.save);
   }
@@ -429,6 +481,8 @@
     const choices = mine ? placeChoices() : [];
     const lead = choices.length;
     if (mine) choices.push({ id: 'hints', label: 'Lines to watch', act: readHints });
+    if (mine && inPuzzle()) choices.push({ id: 'hint', label: 'Hint', act: () => readOut(game.puzzleHint) });
+    if (mine && !inPuzzle() && history.length >= 2) choices.push({ id: 'undo', label: 'Take back', speak: twoPlayer() ? 'Take back the last move.' : 'Take back your last move, and ' + rival + '\'s reply.', act: takeBack });
     if (tower()) choices.push({ id: 'view', label: 'Turn the tower', act: () => showView() });
     choices.push(
       { id: 'describe', label: 'Describe board', act: describeBoard },
@@ -437,6 +491,7 @@
     );
     const paras = [];
     if (!mine) paras.push(rival + ' is thinking…');
+    else if (inPuzzle() && armed === 'plain') paras.push('Make a line ' + (game.puzzleLeft === 1 ? 'with this move.' : 'within ' + game.puzzleLeft + ' moves, whatever The Neighbouring Chef plays.'));
     else if (armed === 'seal') paras.push('Choose a ' + W.chooseWord(game) + ' holding one of your stones. It is locked for ' + rival + '\'s next turn.');
     else if (armed !== 'plain') paras.push('Choose a ' + W.chooseWord(game) + ' for your ' + kindName(armed) + '. ' + W.chipById(armed).summary);
     else {
@@ -448,7 +503,7 @@
     }
     show({
       id: 'play', board: true, redraw, say, focusId, keepId, lead, hand: handTiles(),
-      title: game && game.ended ? 'Match over' : !mine ? rival + '\'s turn' : armed === 'plain' ? 'Your turn' : 'Your turn: ' + kindName(armed),
+      title: game && game.ended ? 'Match over' : !mine ? rival + '\'s turn' : (twoPlayer() ? mover() + '\'s turn' : 'Your turn') + (armed === 'plain' ? '' : ': ' + kindName(armed)),
       paragraphs: paras, choices,
     });
   }
@@ -458,7 +513,8 @@
     const choices = moves.map(m => ({ id: 't' + W.targetOf(m), label: 'Lock ' + W.spotWord(game, W.targetOf(m)), act: () => { armed = 'plain'; send('PlayMove', m); } }));
     choices.push({ id: 'back', label: 'Back', act: () => showPlay() });
     const what = W.chooseWord(game);
-    show({ id: 'target', title: 'Chilli in ' + W.spotWord(game, c), board: false, say: 'Which ' + what + ' should the Chilli lock?', paragraphs: ['Which ' + what + ' should the Chilli lock for ' + game.rivalName + '\'s next turn?'], choices });
+    for (const ch of choices) if (ch.id !== 'back') { const t = Number(ch.id.slice(1)); ch.big = W.spotCode(game, t); ch.sub = 'lock'; ch.spots = [t]; ch.mark = 'LOCK ' + W.spotCode(game, t); }
+    show({ id: 'target', title: 'Chilli in ' + W.spotWord(game, c), board: true, say: 'Which ' + what + ' should the Chilli lock?', paragraphs: ['Which ' + what + ' should the Chilli lock for ' + game.rivalName + '\'s next turn?'], choices });
   }
 
   // Five or more in a row: you choose which four turn to stone. The others stay live.
@@ -521,19 +577,142 @@
   }
 
   function showOver() {
-    const said = game.message;
-    const title = game.winner === 1 ? 'You win!' : game.winner === 2 ? game.rivalName + ' wins' : 'A draw';
+    const said = game.message + (newly.length ? ' Challenge complete: ' + newly.join(', ') + '.' : '');
+    newly = [];
+    if (inPuzzle()) { showPuzzleOver(said); return; }
+    const [a, b] = sideNames();
+    const title = game.winner === 1 ? (twoPlayer() ? 'Ink wins!' : 'You win!') : game.winner === 2 ? b + ' wins' : 'A draw';
     show({
       id: 'over', board: true, title, say: said, status: said,
-      paragraphs: [said, 'Lines: you ' + game.playerScore + ', rival ' + game.rivalScore + '.'],
+      paragraphs: [said, 'Lines: ' + a.toLowerCase().replace('ink', 'Ink') + ' ' + game.playerScore + ', ' + (twoPlayer() ? 'Ember' : 'rival') + ' ' + game.rivalScore + '.'],
       choices: [
-        { id: 'again', label: 'Play again', act: () => startGame(lastRival, lastBoard) },
+        { id: 'again', label: 'Play again', act: () => startGame(lastRival, lastBoard, lastFirst) },
+        { id: 'swap', label: 'Play again, other side starts', act: () => startGame(lastRival, lastBoard, lastFirst === 'you' ? 'rival' : 'you') },
         { id: 'other', label: 'Choose another rival', act: () => newGame() },
         { id: 'describe', label: 'Describe board', act: describeBoard },
         { id: 'main', label: 'Main menu', act: () => showMain() },
       ],
     });
   }
+  function showPuzzleOver(said) {
+    const id = game.puzzle, i = W.PUZZLES.findIndex(p => p.id === id), next = W.PUZZLES[i + 1];
+    const solved = game.winner === 1;
+    const choices = solved
+      ? [next ? { id: 'next', label: 'Next puzzle: ' + next.title, act: () => startPuzzle(next.id) } : null,
+         { id: 'list', label: 'All puzzles', act: () => showPuzzles(id) }]
+      : [{ id: 'retry', label: 'Try again', act: () => startPuzzle(id) },
+         { id: 'hint', label: 'Hint', act: () => readOut(game.puzzleHint) },
+         { id: 'list', label: 'All puzzles', act: () => showPuzzles(id) }];
+    choices.push({ id: 'main', label: 'Main menu', act: () => showMain() });
+    show({ id: 'over', board: true, title: solved ? 'Solved!' : 'Not this time', say: said, status: said, paragraphs: [said], choices: choices.filter(Boolean) });
+  }
+
+  // ── Puzzles and challenges ────────────────────────────────
+  function showPuzzles(keepId = null) {
+    const choices = W.PUZZLES.map((p, i) => ({ id: p.id, label: (i + 1) + '. ' + p.title + ' · ' + p.moves + (p.moves === 1 ? ' move' : ' moves') + (has('puzzles', p.id) ? ' · solved' : ''),
+      disabled: !unity, act: () => startPuzzle(p.id) }));
+    choices.push({ id: 'back', label: 'Back', act: () => showMain('puzzles') });
+    const done = W.PUZZLES.filter(p => has('puzzles', p.id)).length;
+    show({ id: 'puzzles', title: 'Puzzles', keepId, say: 'Puzzles. ' + done + ' of ' + W.PUZZLES.length + ' solved.',
+      paragraphs: ['A set position on the steamer tower. Make a line within the moves given, whatever The Neighbouring Chef plays. Each has one answer.', done + ' of ' + W.PUZZLES.length + ' solved.'],
+      choices });
+  }
+  function showChallenges() {
+    const done = W.CHALLENGES.filter(c => has('challenges', c.id)).length;
+    show({ id: 'challenges', title: 'Challenges', say: 'Challenges. ' + done + ' of ' + W.CHALLENGES.length + ' done.',
+      paragraphs: W.CHALLENGES.map(c => (has('challenges', c.id) ? '✓ ' : '○ ') + c.name + ': ' + c.how),
+      choices: [{ id: 'back', label: 'Back', act: () => showMain('challenges') }] });
+  }
+
+  // ── What just happened: sounds, the rival's face, challenges ──
+  let newly = [], chances = [];     // chances: where you could make a line at the start of your last turn
+  function noticeChange(before, s) {
+    if (s.playerTurn) chances = (s.wins || []).slice();
+    if (!before) return;
+    const filled = x => x.states.filter(v => v !== W.EMPTY).length, stones = x => x.states.filter(v => v === W.STONE).length;
+    const placed = filled(s) > filled(before), stoned = stones(s) > stones(before);
+    if (placed) sfx('drop', { tray: Math.max(0, s.lastRow), rival: s.lastOwner === 2 }, reducedMotion() ? 0 : 260);
+    if (s.lockedColumn >= 0 && before.lockedColumn < 0) sfx('lock', null, 300);
+    if (stoned) sfx('stone', null, reducedMotion() ? 120 : 900);
+    if (s.ended && !before.ended) sfx(s.winner === 1 ? 'win' : s.winner === 2 ? (s.rival === 'friend' ? 'win' : 'lose') : 'draw', null, 1400);
+    // Chips used this match, for the challenge.
+    for (const id of before.kitIds || []) if (!(s.kitIds || []).includes(id) && s.lastOwner === 1) used.add(id);
+    if (s.rival === 'friend') return;
+    // The rival's face.
+    if (s.ended && !before.ended) face(s.winner === 2 ? 'won' : s.winner === 1 ? 'lost' : 'draw');
+    else if (s.rivalScore > before.rivalScore) face('scored');
+    else if (s.playerScore > before.playerScore) face('stung');
+    else if (placed && s.lastOwner === 2 && chances.includes(s.lastColumn)) face('blocked');
+    else if (!s.playerTurn && !s.ended) face('think', true);
+    else if (s.playerTurn) face('calm', true);
+    if (s.puzzle) {
+      if (s.ended && s.winner === 1 && record('puzzles', s.puzzle)) { if (W.PUZZLES.every(p => has('puzzles', p.id))) award('puzzles'); }
+      return;
+    }
+    // Challenges.
+    const gained = s.playerScore - before.playerScore;
+    if (gained > 0 && s.lastOwner === 1 && /through the tower/.test(s.message)) award('through');
+    if (gained >= 2) award('double');
+    if (s.ended && !before.ended && s.winner === 1) {
+      award('win');
+      if (s.rivalScore === 0) award('clean');
+      if (s.first === 2) award('second');
+      if (s.rival === 'rider' || s.rival === 'chef') award(s.rival);
+      if (s.board === 'tower5') award('big');
+      if (used.has('chilli') && used.has('spark')) award('chips');
+    }
+  }
+  function award(id) {
+    if (!record('challenges', id)) return;
+    const c = W.CHALLENGES.find(x => x.id === id);
+    if (c) newly.push(c.name);
+  }
+
+  // The rival's face, top right: a brush portrait whose look follows the match, and a line to go with it.
+  let mood = 'calm', quip = '';
+  function face(m, keepLine = false) {
+    mood = m === 'start' ? 'calm' : m;
+    const r = W.RIVALS.find(x => x.id === (game && game.puzzle ? 'chef' : lastRival)) || W.RIVALS[0];
+    const lines = r.quips[m];
+    if (lines && !keepLine) quip = lines[Math.floor(Math.random() * lines.length)];
+    if (m === 'start') quip = r.quips.start[Math.floor(Math.random() * r.quips.start.length)];
+    drawFace(r);
+  }
+  function drawFace(r) {
+    const box = $('rival');
+    if (!box) return;
+    const show = !!game && !twoPlayer() && !!current && current.board;
+    box.hidden = !show;
+    if (!show) return;
+    box.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true">' + FACE(r.id, mood) + '</svg><p><b>' + r.name + '</b>' + (quip ? '<span>' + quip + '</span>' : '') + '</p>';
+  }
+  const FACE = (who, m) => {
+    const ink = 'stroke="#14110d" stroke-width="3.4" stroke-linecap="round" fill="none"';
+    const head = who === 'chef' ? '<ellipse cx="50" cy="60" rx="31" ry="27" fill="#f6efdd" ' + ink + '/>' : '<circle cx="50" cy="58" r="28" fill="#f6efdd" ' + ink + '/>';
+    const hat = who === 'regular' ? '<path d="M20 45 Q50 16 80 45 L88 48 L20 48 Z" fill="#14110d"/>'
+      : who === 'rider' ? '<path d="M19 54 Q20 18 50 18 Q80 18 81 54 Z" fill="#c0442c" ' + ink + '/><circle cx="40" cy="36" r="7" fill="#f6efdd" ' + ink + '/><circle cx="60" cy="36" r="7" fill="#f6efdd" ' + ink + '/>'
+      : '<path d="M28 40 L28 18 Q32 6 41 12 Q50 2 59 12 Q68 6 72 18 L72 40 Z" fill="#f6efdd" ' + ink + '/><path d="M28 34 L72 34" ' + ink + '/>';
+    const y = who === 'chef' ? 60 : 57;
+    const eyes = {
+      calm: '<circle cx="40" cy="' + y + '" r="2.8" fill="#14110d"/><circle cx="60" cy="' + y + '" r="2.8" fill="#14110d"/>',
+      think: '<circle cx="38" cy="' + (y - 3) + '" r="2.8" fill="#14110d"/><circle cx="58" cy="' + (y - 3) + '" r="2.8" fill="#14110d"/><path d="M33 ' + (y - 10) + ' L44 ' + (y - 13) + '" ' + ink + '/>',
+      scored: '<path d="M35 ' + y + ' Q40 ' + (y - 5) + ' 45 ' + y + ' M55 ' + y + ' Q60 ' + (y - 5) + ' 65 ' + y + '" ' + ink + '/>',
+      blocked: '<path d="M35 ' + y + ' L45 ' + y + ' M55 ' + y + ' L65 ' + y + '" ' + ink + '/><path d="M33 ' + (y - 9) + ' L45 ' + (y - 6) + '" ' + ink + '/>',
+      stung: '<circle cx="40" cy="' + y + '" r="3.4" fill="#14110d"/><circle cx="60" cy="' + y + '" r="3.4" fill="#14110d"/><path d="M33 ' + (y - 7) + ' L45 ' + (y - 11) + ' M55 ' + (y - 11) + ' L67 ' + (y - 7) + '" ' + ink + '/>',
+      lost: '<path d="M35 ' + (y - 1) + ' Q40 ' + (y + 4) + ' 45 ' + (y - 1) + ' M55 ' + (y - 1) + ' Q60 ' + (y + 4) + ' 65 ' + (y - 1) + '" ' + ink + '/>',
+    };
+    eyes.won = eyes.scored; eyes.draw = eyes.calm;
+    const my = y + 15;
+    const mouth = {
+      calm: 'M42 ' + my + ' Q50 ' + (my + 3) + ' 58 ' + my, think: 'M44 ' + (my + 1) + ' L56 ' + my,
+      scored: 'M38 ' + (my - 2) + ' Q50 ' + (my + 9) + ' 62 ' + (my - 2), won: 'M36 ' + (my - 3) + ' Q50 ' + (my + 11) + ' 64 ' + (my - 3),
+      blocked: 'M41 ' + my + ' Q50 ' + (my + 4) + ' 59 ' + (my - 2), stung: 'M41 ' + (my + 2) + ' Q45 ' + (my - 2) + ' 50 ' + (my + 2) + ' Q55 ' + (my + 6) + ' 59 ' + (my + 2),
+      lost: 'M40 ' + (my + 4) + ' Q50 ' + (my - 4) + ' 60 ' + (my + 4), draw: 'M42 ' + (my + 1) + ' L58 ' + (my + 1),
+    };
+    const tache = who === 'regular' ? '<path d="M40 ' + (my - 5) + ' Q50 ' + (my - 10) + ' 60 ' + (my - 5) + '" stroke="#14110d" stroke-width="5" stroke-linecap="round" fill="none"/>' : '';
+    const cheeks = m === 'scored' || m === 'won' ? '<circle cx="34" cy="' + (y + 9) + '" r="4" fill="#c0442c" opacity=".35"/><circle cx="66" cy="' + (y + 9) + '" r="4" fill="#c0442c" opacity=".35"/>' : '';
+    return head + hat + (eyes[m] || eyes.calm) + cheeks + '<path d="' + (mouth[m] || mouth.calm) + '" ' + ink + '/>' + tache;
+  };
 
   function showPause(keepId = null) {
     paused = true; send('SetPaused', '1');
@@ -611,6 +790,9 @@
       { id: 'text', label: 'Text size: ' + (largeText() ? 'Large' : 'Standard'), act: () => {
         display.text = largeText() ? 'standard' : 'large'; saveDisplay(); again('text', largeText() ? 'Large text on' : 'Standard text size');
       } },
+      { id: 'sound', label: 'Sound: ' + (display.sound ? 'On' : 'Off'), act: () => {
+        display.sound = !display.sound; Sound.enabled = display.sound; saveDisplay(); again('sound', display.sound ? 'Sound on' : 'Sound off');
+      } },
       { id: 'print', label: 'Lettering: ' + (display.print ? 'Clear print' : 'Brushed'), act: () => {
         display.print = !display.print; saveDisplay(); again('print', display.print ? 'Clear print lettering' : 'Brushed lettering');
       } },
@@ -627,7 +809,9 @@
     ['Stone', ['A scoring four turns to stone. Stones stay in the tower, but they can\'t be part of another line, so they block lines through them.', 'If the tower fills up, whoever has more lines wins. Equal lines is a draw.']],
     ['Naming spots', ['Spots are named like a map: a letter for the row, A at the front, and a number from the left. So B3 is the second row back, third from the left.', 'To play, choose a row, then a spot in that row. Each choice lights up on the tower. Back to rows takes you back.']],
     ['Seeing the tower', ['Beside the tower, Tray by tray shows each tray as a map, lowest at the bottom left, always with row A at the front: the spot you are choosing is ringed in every tray, with a solid ring on the tray it lands on. Turn the tower turns the tower a quarter at a time.', 'Describe board reads the tower tray by tray. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
-    ...(CHIPS_IN_PLAY ? [['Chips and seals', ['Some counters are chips with a one-off effect: Chilli and Spark lock a spot, Gong forces the next move, Steamer turns into yours a turn later, and Ember brings one of your stones back to life.', 'Your hand sits beside the board on your turn: Plain, each chip you hold and your seals. Choose one to ready it; the board lights where it can go. Then choose its spot. Choose it again, or Plain, to put it back. A seal locks a spot that holds one of your stones, and uses your turn.']]] : []),
+    ...(CHIPS_IN_PLAY ? [['Chips', ['Each side has two chips, used once each. A Chilli locks a spot next to it, and a Spark locks its own spot, for the other side\'s next turn. Use them to stop a block, or to keep a spot for yourself.', 'Your hand sits at the left of the bar on your turn: Plain, Chilli and Spark. Choose one to ready it; the board lights where it can go. Then choose its spot. Choose it again, or Plain, to put it back.']]] : []),
+    ['Puzzles and challenges', ['Puzzles set up a tower for you to finish: make a line within one, two or three moves, whatever the Chef plays. Hint helps; each puzzle has one answer.', 'Challenges are goals across your matches, like scoring a line through the tower or winning when the rival started. Take back undoes your last move and the rival\'s reply, except in puzzles.']],
+    ['Two players', ['Choose A friend, on this device, to play each other. Ink plays black and Ember plays red; you take turns with the same switches. Choose who starts at the start of each game.']],
     ['Your switches', ['One switch: the highlight moves by itself. Press Enter to choose. Space pauses the highlight, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses.']],
     ['The flat board', ['The flat board is classic four in a row with seven columns: a gentle start. Lines run across, up or diagonally.', 'Your counters are dark ink; the rival\'s are red. Stones are square and paler.']],
   ];

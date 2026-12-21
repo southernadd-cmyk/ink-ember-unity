@@ -126,8 +126,8 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
   assert.equal(w.localStorage.getItem('ink-ember-match'), null);
   choice('New game').click();
   assert.equal(q('screen-title').textContent, 'Choose a rival');
-  choice('The Neighbouring Chef').click(); choice('The flat board').click();
-  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'chef|flat']);
+  choice('The Neighbouring Chef').click(); choice('The flat board').click(); choice('You start').click();
+  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'chef|flat|you']);
   assert.equal(q('screen-title').textContent, 'Your turn');
   assert.equal(JSON.parse(w.localStorage.getItem('ink-ember-match')).save.split('~')[0], 'chef', 'saved at the start of your turn');
   assert.equal(q('columns').hidden, true, 'no grid of buttons: the columns are choices beside the board');
@@ -139,11 +139,11 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
   d.window.close();
 });
 
-// Chips and seals are out of play for now (CHIPS_IN_PLAY in ink-access.js); these come back with them.
-test.skip('chips: the hand of tiles readies a chip, shows only its columns, and puts it back', () => {
+// Chips: Chilli and Spark are in play (CHIPS_IN_PLAY in ink-access.js).
+test('chips: the hand of tiles readies a chip, shows only its columns, and puts it back', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click();
+  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ moves: [...plainMoves(), 'drop|gong|2|-1', 'drop|chilli|3|2', 'drop|chilli|3|4'], kitIds: ['chilli', 'gong', 'ember'], kitCharges: [1, 2, 1], seals: 0 }));
   const tile = name => [...q('hand').children].find(b => b.querySelector('.name').textContent === name);
   assert.equal(q('hand').hidden, false, 'your hand shows on your turn');
@@ -169,10 +169,10 @@ test.skip('chips: the hand of tiles readies a chip, shows only its columns, and 
   d.window.close();
 });
 
-test.skip('scanning onto a chip tile lights every spot it can go', async () => {
+test('scanning onto a chip tile lights every spot it can go', async () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click();
+  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ moves: [...plainMoves(), 'drop|gong|2|-1', 'drop|gong|5|-1'], kitIds: ['gong'], kitCharges: [1], seals: 0 }));
   const pause = ms => new Promise(r => setTimeout(r, ms));
   const press = async code => {
@@ -190,7 +190,7 @@ test.skip('scanning onto a chip tile lights every spot it can go', async () => {
 test('five in a row: you choose which four turn to stone', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click();
+  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ save: '', moves: ['choose|0', 'choose|1'], choices: ['across row 1, columns 1 to 4', 'across row 1, columns 2 to 5'], message: 'You have a line of 5. Choose which four turn to stone.' }));
   assert.equal(q('screen-title').textContent, 'Choose your line');
   assert.ok(![...q('choices').children].some(b => b.textContent.startsWith('Column')), 'no drops while choosing');
@@ -219,12 +219,12 @@ test('the menu pauses the rival; Continue restores the saved game into Unity', (
 test('the end of a match clears the save and offers Play again', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Delivery Rider').click(); choice('The flat board').click();
+  choice('New game').click(); choice('The Delivery Rider').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ ended: true, winner: 1, playerTurn: false, playerScore: 2, moves: [], save: '', message: 'Double line! You scored 2 lines at once. You win the match.', legal: Array(7).fill(false) }));
   assert.equal(q('screen-title').textContent, 'You win!');
   assert.equal(w.localStorage.getItem('ink-ember-match'), null);
   choice('Play again').click();
-  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'rider|flat']);
+  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'rider|flat|you']);
   d.window.close();
 });
 
@@ -271,8 +271,8 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
   w.inkUnityReady(unity);
   choice('New game').click(); choice('The Regular').click();
   assert.equal(q('screen-title').textContent, 'Choose a board');
-  choice('The steamer tower').click();
-  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'regular|tower4']);
+  choice('The steamer tower').click(); choice('You start').click();
+  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'regular|tower4|you']);
   assert.equal(q('screen-title').textContent, 'Your turn');
   // As in the other switch games' grid pickers: rows first, beside the board.
   assert.deepEqual([...q('choices').children].slice(0, 4).map(b => b.textContent), ['Row A', 'Row B', 'Row C', 'Row D']);
@@ -305,7 +305,7 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
 test('turning the tower, on the board', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click();
+  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click(); choice('You start').click();
   choice('Turn the tower').click();
   assert.equal(q('screen-title').textContent, 'Turn the tower');
   choice('Turn left').click();
@@ -318,7 +318,7 @@ test('turning the tower, on the board', () => {
 test('tray maps: Lines to watch marks them, and a click on a landing cell plays it', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click();
+  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click(); choice('You start').click();
   push(towerState({ wins: [5], threats: [6], gifts: [9] }));
   choice('Lines to watch').click();
   assert.equal(q('readout').hidden, false, 'the words show on the board');
@@ -334,7 +334,7 @@ test('tray maps: Lines to watch marks them, and a click on a landing cell plays 
 test('reviewing a tower: a tray, then the stacks in a row', () => {
   const { d, w, q, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click();
+  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click(); choice('You start').click();
   const s = towerState(); s.owners[5] = 1; s.states[5] = 1; push(s);
   choice('Menu').click(); choice('Review the tower').click();
   choice('Tray 1').click();
@@ -342,5 +342,64 @@ test('reviewing a tower: a tray, then the stacks in a row', () => {
   choice('Stacks in row B').click();
   choice('Stack B2').click();
   assert.equal(q('body').firstChild.textContent, 'B2: yours from the bottom. 3 trays left.');
+  d.window.close();
+});
+
+test('the page\'s puzzle list matches the rules engine\'s', () => {
+  const cs = fs.readFileSync(path.join(__dirname, '..', 'Assets', 'Scripts', 'Rules', 'InkPuzzles.cs'), 'utf8');
+  const engine = [...cs.matchAll(/Id = "(\w+)", Title = "([^"]+)", Moves = (\d)/g)].map(m => ({ id: m[1], title: m[2], moves: Number(m[3]) }));
+  assert.deepEqual(W.PUZZLES, engine);
+});
+
+test('two players, and choosing who starts', () => {
+  const { d, w, q, calls, unity, choice } = page();
+  w.inkUnityReady(unity);
+  choice('New game').click(); choice('A friend, on this device').click(); choice('The steamer tower').click();
+  assert.equal(q('screen-title').textContent, 'Who starts?');
+  choice('Ember starts').click();
+  assert.deepEqual(calls.filter(c => c[0] === 'ResetGame').pop(), ['ResetGame', 'friend|tower4|rival']);
+  d.window.close();
+});
+
+test('take back returns to the start of your previous turn', () => {
+  const { d, w, q, calls, unity, choice, push } = page();
+  w.inkUnityReady(unity);
+  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click(); choice('You start').click();
+  assert.equal(choice('Take back'), undefined, 'nothing to take back yet');
+  const first = calls.length;
+  const owners = Array(64).fill(0), states = Array(64).fill(0);
+  owners[0] = 1; states[0] = 1; owners[1] = 2; states[1] = 1;
+  push(towerState({ owners, states, save: 'regular~v2|second' }));
+  choice('Take back').click();
+  const back = calls.slice(first).filter(c => c[0] === 'LoadState').pop();
+  assert.ok(back && back[1].endsWith('~takeback') && !back[1].includes('second'), 'loads the earlier position');
+  d.window.close();
+});
+
+test('puzzles: listed, started, solved and remembered, with a challenge for all of them', () => {
+  const { d, w, q, calls, unity, choice, push } = page();
+  w.inkUnityReady(unity);
+  choice('Puzzles').click();
+  assert.equal(q('screen-title').textContent, 'Puzzles');
+  choice('1. Corner to corner · 1 move').click();
+  assert.deepEqual(calls[calls.length - 1], ['StartPuzzle', 'p1']);
+  push(towerState({ puzzle: 'p1', puzzleLeft: 1, puzzleHint: 'Look at tray 1.', target: 1, save: '', message: 'Corner to corner. Your turn: last move.' }));
+  assert.ok(choice('Hint'), 'a hint on offer');
+  assert.equal(choice('Take back'), undefined, 'no take back in puzzles');
+  push(towerState({ puzzle: 'p1', puzzleLeft: 1, target: 1, save: '', ended: true, playerTurn: false, winner: 1, playerScore: 1, message: 'You win the match.' }));
+  assert.equal(q('screen-title').textContent, 'Solved!');
+  assert.ok(choice('Next puzzle: Up a stack'));
+  assert.ok(JSON.parse(w.localStorage.getItem('ink-ember-puzzles')).p1, 'remembered');
+  d.window.close();
+});
+
+test('challenges: a win against the Chef is recorded and listed', () => {
+  const { d, w, q, calls, unity, choice, push } = page();
+  w.inkUnityReady(unity);
+  choice('New game').click(); choice('The Neighbouring Chef').click(); choice('The steamer tower').click(); choice('You start').click();
+  push(towerState({ rival: 'chef', rivalName: 'The Neighbouring Chef', ended: true, playerTurn: false, winner: 1, playerScore: 2, rivalScore: 0, first: 1, save: '', message: 'You win the match.' }));
+  assert.match(q('status').textContent, /Challenge complete: .*First win, Clean sweep, Outwait the Chef/);
+  choice('Main menu').click(); choice('Challenges').click();
+  assert.match(q('body').textContent, /✓ First win/);
   d.window.close();
 });

@@ -9,7 +9,7 @@
   'use strict';
 
   const GAME_ID = 'ink-ember';
-  const RECORDS = { match: 'match', prefs: 'prefs', display: 'display' };
+  const RECORDS = { match: 'match', prefs: 'prefs', display: 'display', puzzles: 'puzzles', challenges: 'challenges' };
 
   // search: location.search. win: the window (its parent is checked for the same origin and a
   // /switch/ path).

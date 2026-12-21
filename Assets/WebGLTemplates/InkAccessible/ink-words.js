@@ -33,10 +33,53 @@
   ];
   const chipById = id => CHIPS.find(c => c.id === id) || null;
 
+  // Each rival's lines, by moment: start, scored (a line of theirs), stung (a line of yours),
+  // blocked (they stopped your line), won, lost, draw. Shown beside their face; never spoken.
   const RIVALS = [
-    { id: 'regular', name: 'The Regular', teaches: 'Learns threats and blocks. Makes the odd mistake.' },
-    { id: 'rider', name: 'The Delivery Rider', teaches: 'Plays fast and attacks: watch for two threats at once.' },
-    { id: 'chef', name: 'The Neighbouring Chef', teaches: 'Patient, and plays for the odd and even layers.' },
+    { id: 'regular', name: 'The Regular', teaches: 'Learns threats and blocks. Makes the odd mistake.', quips: {
+      start: ['Same table as always?', 'Go on then, you first.'],
+      scored: ['Ha! Didn\'t see that, did you?', 'That one\'s mine.'],
+      stung: ['Oh, well played.', 'Hm. I was looking at the other tray.'],
+      blocked: ['Not that one, friend.', 'I saw it. Just.'],
+      won: ['Good game. Same time tomorrow?'], lost: ['You\'ve been practising.'], draw: ['Even. Fair enough.'] } },
+    { id: 'rider', name: 'The Delivery Rider', teaches: 'Plays fast and attacks: watch for two threats at once.', quips: {
+      start: ['Quick one, I\'ve got deliveries.', 'Let\'s go, let\'s go.'],
+      scored: ['Delivered!', 'Two places at once. Can\'t block both.'],
+      stung: ['Wait, what? Okay. Okay.', 'Took a wrong turn there.'],
+      blocked: ['Closed that road.', 'Nope. Detour.'],
+      won: ['Done, and still on time.'], lost: ['Fine. You win this round.'], draw: ['Gridlock.'] } },
+    { id: 'chef', name: 'The Neighbouring Chef', teaches: 'Patient, and plays for the odd and even layers.', quips: {
+      start: ['Patience. Good things take time.', 'Every tray in its order.'],
+      scored: ['Slow cooking pays.', 'The bottom trays were ready.'],
+      stung: ['Ah. Overcooked that one.', 'A fine move. Noted.'],
+      blocked: ['Not on my watch.', 'I keep an eye on every tray.'],
+      won: ['A well-balanced game.'], lost: ['You out-waited me.'], draw: ['A tidy stalemate.'] } },
+  ];
+  const FRIEND = { id: 'friend', name: 'A friend, on this device', teaches: 'Two players take turns. Ink plays black, Ember plays red.' };
+
+  // Puzzles: the same list as Assets/Scripts/Rules/InkPuzzles.cs (a test keeps them in step).
+  const PUZZLES = [
+    { id: 'p1', title: 'Corner to corner', moves: 1 },
+    { id: 'p2', title: 'Up a stack', moves: 1 },
+    { id: 'p3', title: 'Through the tower', moves: 1 },
+    { id: 'p4', title: 'Two at once', moves: 2 },
+    { id: 'p5', title: 'Two at once, higher up', moves: 2 },
+    { id: 'p6', title: 'Three moves', moves: 3 },
+    { id: 'p7', title: 'Three moves, a crowded tower', moves: 3 },
+  ];
+
+  // Challenges: goals across matches against the rivals, kept with the player's saves.
+  const CHALLENGES = [
+    { id: 'win', name: 'First win', how: 'Win a match against any rival.' },
+    { id: 'through', name: 'Through the tower', how: 'Score a line that runs from tray 1 to tray 4.' },
+    { id: 'double', name: 'Two with one', how: 'Score two lines with a single counter.' },
+    { id: 'clean', name: 'Clean sweep', how: 'Win without the rival scoring a line.' },
+    { id: 'second', name: 'From behind', how: 'Win a match the rival started.' },
+    { id: 'rider', name: 'Outpace the Rider', how: 'Beat The Delivery Rider.' },
+    { id: 'chef', name: 'Outwait the Chef', how: 'Beat The Neighbouring Chef.' },
+    { id: 'big', name: 'The big tower', how: 'Win on the big tower.' },
+    { id: 'chips', name: 'Hot and spark', how: 'Use both a Chilli and a Spark in one match, and win it.' },
+    { id: 'puzzles', name: 'Puzzle master', how: 'Solve every puzzle.' },
   ];
 
   const BOARDS = [
@@ -225,6 +268,7 @@
 
   return {
     COLS, ROWS, TARGET, EMPTY, LIVE, STONE, STEAM, WALL, CHIPS, RIVALS, BOARDS, chipById,
+    FRIEND, PUZZLES, CHALLENGES,
     legalPosition, readState, toSave, validSave, columnWords, trayWords, boardWords, scoreWords, kitWords, columnLabel, hintWords,
     shape, isTower, spotName, spotWord, spotCode, layerWord, chooseWord, listWords,
     moveKinds, columnsFor, movesFor, targetOf,

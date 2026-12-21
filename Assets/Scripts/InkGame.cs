@@ -22,17 +22,31 @@ namespace InkEmber
         private System.Random rng = new System.Random();
         private bool paused, rivalThinking, justScored;
         private string message = "";
+        // Two players on one device: Ink (the "You" side) and Ember (the "Rival" side) take turns; no AI.
+        private bool friend;
+        // A puzzle: its id, and how many of your moves are left to make a line in.
+        private Puzzle puzzle;
+        private int puzzleLeft;
+        private string RivalId { get { return friend ? "friend" : rival.Id; } }
+        private string RivalName { get { return friend ? "Ember" : rival.Name; } }
 
-        // Chips and seals are out of play for now: the tower is enough to learn. The rules still know them
-        // (and the tests still cover them); set this to bring them back for both sides.
-        private const bool ChipsInPlay = false;
+        // Two chips each, both about locking spots: Chilli locks a spot next to it, Spark its own spot,
+        // for the other side's next turn. No seals. The other chips stay in the rules, out of play.
+        private const bool ChipsInPlay = true;
+        private static readonly Chip[] ChipsUsed = { Chip.Chilli, Chip.Spark };
+        private static Dictionary<Chip, int> Only(Dictionary<Chip, int> kit)
+        {
+            var d = new Dictionary<Chip, int>();
+            foreach (var kv in kit) if (Array.IndexOf(ChipsUsed, kv.Key) >= 0) d[kv.Key] = kv.Value;
+            return d;
+        }
         private static readonly Dictionary<Chip, int> NoChips = new Dictionary<Chip, int>();
 
         // The player's kit for the first slice (docs/IMPROVEMENT-PLAN.md §6 step 3).
         private static Dictionary<Chip, int> PlayerKit()
         {
             if (!ChipsInPlay) return NoChips;
-            return new Dictionary<Chip, int> { { Chip.Chilli, 1 }, { Chip.Gong, 1 }, { Chip.Steamer, 1 }, { Chip.Ember, 1 } };
+            return new Dictionary<Chip, int> { { Chip.Chilli, 1 }, { Chip.Spark, 1 } };
         }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -45,6 +59,9 @@ namespace InkEmber
             public bool playerTurn, ended;
             public int winner;                 // 0 draw, 1 you, 2 rival (when ended)
             public string message, rival, rivalName;
+            public int turnSide, first;        // whose move it is and who started: 1 you (Ink), 2 the rival (Ember)
+            public string puzzle, puzzleHint;  // a puzzle's id ("" in a match) and its hint
+            public int puzzleLeft;             // your moves left in a puzzle
             public int[] owners, states, chips; // per cell, index = row * columns + spot
             public bool[] stones;
             public bool[] legal;               // plain drops open to you, per spot
@@ -82,16 +99,17 @@ namespace InkEmber
         }
 
         // Boards: the 4×4×4 tower (first to 2), the 5×5×5 tower (first to 3), the flat 7×8 board.
-        private void NewMatch(RivalStyle style, string boardId)
+        private void NewMatch(RivalStyle style, string boardId, Side first = Side.You)
         {
             rival = style;
+            puzzle = null;
             board = boardId == "tower5" || boardId == "flat" ? boardId : "tower4";
-            var rivalKit = ChipsInPlay ? style.Kit : NoChips;
-            int seals = ChipsInPlay ? 1 : 0;
-            if (board == "tower5") match = MatchState.New(PlayerKit(), rivalKit, Side.You, 5, 5, 3, seals, 5);
-            else if (board == "flat") match = MatchState.New(PlayerKit(), rivalKit, Side.You, 7, 8, 2, seals, 1);
-            else match = MatchState.New(PlayerKit(), rivalKit, Side.You, 4, 4, 2, seals, 4);
-            match.Seals[2] = ChipsInPlay ? style.Seals : 0;
+            // In a two-player game both sides get the player's kit; a rival brings its own chips.
+            var rivalKit = !ChipsInPlay ? NoChips : friend ? PlayerKit() : Only(style.Kit);
+            if (board == "tower5") match = MatchState.New(PlayerKit(), rivalKit, first, 5, 5, 3, 0, 5);
+            else if (board == "flat") match = MatchState.New(PlayerKit(), rivalKit, first, 7, 8, 2, 0, 1);
+            else match = MatchState.New(PlayerKit(), rivalKit, first, 4, 4, 2, 0, 4);
+            match.Seals[2] = 0;
         }
 
         private static string BoardOf(MatchState s)
@@ -145,18 +163,33 @@ namespace InkEmber
 
         private void Play(Move m)
         {
-            if (match.Ended || match.Turn != Side.You || rivalThinking) return;
+            if (match.Ended || (match.Turn != Side.You && !friend) || rivalThinking) return;
+            Side mover = match.Turn;
             int before = match.Score[1];
+            bool choosing = match.Pending != null;
             if (!match.Apply(m)) return;
             view.Show(match, false);
             justScored = match.Score[1] > before;
             message = Named(match.EventWords());
+            // A puzzle runs out after its moves: a line on the last one still counts.
+            if (puzzle != null && mover == Side.You && !choosing && m.Kind != MoveKind.ChooseLine && !match.Ended && match.Pending == null && --puzzleLeft <= 0)
+            {
+                match.Ended = true; match.Winner = Side.Rival;
+                message += " Out of moves: no line this time.";
+            }
             AfterMove();
         }
 
         // The engine says "the rival"; the page says who.
         private string Named(string words)
         {
+            if (friend)
+            {
+                // Two players: the engine's "you" is Ink and its "rival" is Ember.
+                words = words.Replace("The rival's", "Ember's").Replace("the rival's", "Ember's").Replace("The rival", "Ember").Replace("the rival", "Ember");
+                words = words.Replace("You win", "Ink wins").Replace("You have", "Ink has").Replace("you have", "Ink has");
+                return System.Text.RegularExpressions.Regex.Replace(words, @"\b([Yy]our|[Yy]ou)\b", w => w.Value.ToLower() == "your" ? "Ink's" : "Ink");
+            }
             string lower = rival.Name.StartsWith("The ") ? "the " + rival.Name.Substring(4) : rival.Name;
             return words.Replace("The rival's", rival.Name + "'s").Replace("the rival's", lower + "'s")
                         .Replace("The rival", rival.Name).Replace("the rival", lower);
@@ -164,26 +197,57 @@ namespace InkEmber
 
         private void AfterMove()
         {
-            if (!match.Ended && match.Turn == Side.You && match.Pending == null) message += " Your turn.";
+            if (!match.Ended && match.Pending == null) message += TurnWords();
             Publish();
-            if (!match.Ended && match.Turn == Side.Rival) StartCoroutine(RivalMove());
+            if (!match.Ended && match.Turn == Side.Rival && !friend) StartCoroutine(RivalMove());
+        }
+
+        private string TurnWords()
+        {
+            if (friend) return match.Turn == Side.You ? " Ink's turn." : " Ember's turn.";
+            if (match.Turn != Side.You) return "";
+            if (puzzle != null) return puzzleLeft == 1 ? " Your turn: last move." : " Your turn: " + puzzleLeft + " moves left.";
+            return " Your turn.";
         }
 
         public void RequestState(string ignored) { Publish(); }
 
         // "rivalId|board": a rival ("regular", "rider", "chef") and a board ("tower4", "tower5", "flat").
         // Either part may be left out to keep the last one.
+        // A third part, "rival", lets the other side start; the rival "friend" is two players on one device.
         public void ResetGame(string value)
         {
             string[] parts = (value ?? "").Split('|');
-            RivalStyle style = parts[0].Length > 0 ? RivalStyle.ById(parts[0]) : rival;
+            if (parts[0].Length > 0) friend = parts[0] == "friend";
+            RivalStyle style = parts[0].Length > 0 && !friend ? RivalStyle.ById(parts[0]) : rival;
             string boardId = parts.Length > 1 && parts[1].Length > 0 ? parts[1] : board;
+            Side first = parts.Length > 2 && parts[2] == "rival" ? Side.Rival : Side.You;
             StopAllCoroutines();
             rivalThinking = false;
-            NewMatch(style, boardId);
+            NewMatch(style, boardId, first);
             view.Show(match, true);
             paused = false;
-            message = "New game against " + rival.Name + ". Your turn. " + ChooseWords();
+            if (friend) message = "New game for two players. Ink plays black, Ember plays red." + TurnWords() + " " + ChooseWords();
+            else message = "New game against " + rival.Name + "." + (first == Side.You ? " Your turn. " + ChooseWords() : " " + rival.Name + " starts.");
+            Publish();
+            if (first == Side.Rival && !friend) StartCoroutine(RivalMove());
+        }
+
+        // A puzzle by id ("p1"…): its position, plain counters only, the Chef replying.
+        public void StartPuzzle(string id)
+        {
+            Puzzle p = InkPuzzles.ById(id);
+            if (p == null) return;
+            StopAllCoroutines();
+            rivalThinking = false;
+            friend = false;
+            rival = RivalStyle.Chef;
+            board = "tower4";
+            match = p.Start();
+            puzzle = p; puzzleLeft = p.Moves;
+            view.Show(match, true);
+            paused = false;
+            message = p.Title + ". Make a line in " + (p.Moves == 1 ? "one move." : p.Moves + " moves, whatever the Chef plays.") + TurnWords() + " " + ChooseWords();
             Publish();
         }
 
@@ -227,31 +291,37 @@ namespace InkEmber
         // unfinished position is ignored.
         public void LoadState(string value)
         {
+            // "rivalId~position", or with "~takeback" when the page is taking a move back.
             string[] parts = (value ?? "").Split('~');
-            if (parts.Length != 2) return;
+            if (parts.Length != 2 && parts.Length != 3) return;
+            bool takeback = parts.Length == 3 && parts[2] == "takeback";
             MatchState loaded = MatchState.Load(parts[1]);
             if (loaded == null) return;
-            if (!ChipsInPlay)                       // a game saved while chips were in play: carry on without them
+            for (int side = 1; side <= 2; side++)   // only the chips in play now: older saves lose the rest
             {
-                for (int side = 1; side <= 2; side++) { Array.Clear(loaded.Charges[side], 0, loaded.Charges[side].Length); loaded.Seals[side] = 0; }
+                for (int k = 0; k < loaded.Charges[side].Length; k++) if (!ChipsInPlay || Array.IndexOf(ChipsUsed, (Chip)k) < 0) loaded.Charges[side][k] = 0;
+                loaded.Seals[side] = 0;
             }
             StopAllCoroutines();
             rivalThinking = false;
-            rival = RivalStyle.ById(parts[0]);
+            friend = parts[0] == "friend";
+            if (!friend) rival = RivalStyle.ById(parts[0]);
+            puzzle = null;
             match = loaded;
             board = BoardOf(match);
             view.Show(match, true);
             paused = false;
-            message = match.Turn == Side.You ? "Game restored. Your turn. " + ChooseWords() : "Game restored. " + rival.Name + " is thinking.";
+            string opening = takeback ? "Move taken back." : "Game restored.";
+            message = friend || match.Turn == Side.You ? opening + TurnWords() + " " + ChooseWords() : opening + " " + rival.Name + " is thinking.";
             Publish();
-            if (match.Turn == Side.Rival) StartCoroutine(RivalMove());
+            if (match.Turn == Side.Rival && !friend) StartCoroutine(RivalMove());
         }
 
         private IEnumerator RivalMove()
         {
             rivalThinking = true;
             // Long enough to see the rival's turn coming; longer after a line, so it can be read.
-            float delay = justScored ? 3.5f : 2f;
+            float delay = justScored ? view.tuning.rivalDelayAfterLine : view.tuning.rivalDelay;
             justScored = false;
             float start = Time.realtimeSinceStartup;
             while (view.Busy || Time.realtimeSinceStartup - start < delay) yield return null;
@@ -273,26 +343,28 @@ namespace InkEmber
                 {
                     Publish();
                     float wait = Time.realtimeSinceStartup;
-                    while (view.Busy || Time.realtimeSinceStartup - wait < 1.5f) yield return null;
+                    while (view.Busy || Time.realtimeSinceStartup - wait < view.tuning.rivalStepDelay) yield return null;
                 }
             }
             rivalThinking = false;
             if (!match.Ended && match.Turn == Side.You)
-                message += match.Pending != null ? "" : match.ForcedColumn >= 0 ? " Your turn: you must play in " + match.SpotName(match.ForcedColumn) + "." : " Your turn.";
+                message += match.Pending != null ? "" : match.ForcedColumn >= 0 ? " Your turn: you must play in " + match.SpotName(match.ForcedColumn) + "." : TurnWords();
             Publish();
         }
 
         private void Publish()
         {
             int n = match.Rows * match.Columns;
-            bool yours = !match.Ended && match.Turn == Side.You && !rivalThinking;
+            bool yours = !match.Ended && (match.Turn == Side.You || friend) && !rivalThinking;
+            Side me = friend ? match.Turn : Side.You, them = MatchState.Other(me);
             PublicState state = new PublicState
             {
                 columns = match.Columns, rows = match.Rows, width = match.Width, depth = match.Depth, target = match.Target,
                 board = board, view = view.ModeName,
                 playerScore = match.Score[1], rivalScore = match.Score[2],
                 playerTurn = yours, ended = match.Ended, winner = (int)match.Winner, message = message,
-                rival = rival.Id, rivalName = rival.Name,
+                rival = RivalId, rivalName = RivalName, turnSide = (int)match.Turn, first = (int)match.First,
+                puzzle = puzzle != null ? puzzle.Id : "", puzzleLeft = puzzle != null ? puzzleLeft : 0, puzzleHint = puzzle != null ? puzzle.Hint : "",
                 owners = new int[n], states = new int[n], chips = new int[n], stones = new bool[n], legal = new bool[match.Columns],
                 lockedColumn = yours ? match.LockedColumn : -1, forcedColumn = yours ? match.ForcedColumn : -1, seals = match.Seals[1],
                 lastColumn = match.LastColumn, lastRow = match.LastRow, lastOwner = (int)match.LastSide,
@@ -317,17 +389,17 @@ namespace InkEmber
                 if (match.Pending != null) foreach (int[] option in match.Pending.Options) choices.Add(match.LineWords(option));
                 if (match.Pending == null)
                 {
-                    state.save = rival.Id + "~" + match.Save();
-                    state.wins = match.LineSpots(Side.You).ToArray();
-                    state.threats = match.LineSpots(Side.Rival).ToArray();
-                    state.gifts = match.GiftSpots(Side.You).ToArray();
+                    state.save = puzzle != null ? "" : RivalId + "~" + match.Save();   // puzzles aren't kept
+                    state.wins = match.LineSpots(me).ToArray();
+                    state.threats = match.LineSpots(them).ToArray();
+                    state.gifts = match.GiftSpots(me).ToArray();
                 }
             }
             state.moves = moves.ToArray();
             state.choices = choices.ToArray();
             var ids = new List<string>(); var charges = new List<int>();
             foreach (ChipInfo info in Chips.All)
-                if (info.Chip != Chip.Plain && match.Charges[1][(int)info.Chip] > 0) { ids.Add(info.Id); charges.Add(match.Charges[1][(int)info.Chip]); }
+                if (info.Chip != Chip.Plain && match.Charges[(int)me][(int)info.Chip] > 0) { ids.Add(info.Id); charges.Add(match.Charges[(int)me][(int)info.Chip]); }
             state.kitIds = ids.ToArray(); state.kitCharges = charges.ToArray();
 #if UNITY_WEBGL && !UNITY_EDITOR
             InkStateChanged(JsonUtility.ToJson(state));

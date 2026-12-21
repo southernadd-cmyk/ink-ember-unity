@@ -33,9 +33,11 @@
   <!-- The score as two seals, top left: for sighted players; #score says it in words. -->
   <div id="hud" aria-hidden="true">
     <p class="hud-title">Ink &amp; Ember</p>
-    <div class="seals"><span class="seal you"><small>YOU</small><b id="seal-you">0</b></span><span class="seal rival"><small>RIVAL</small><b id="seal-rival">0</b></span><span id="hud-note"></span></div>
+    <div class="seals"><span class="seal you"><small id="seal-you-name">YOU</small><b id="seal-you">0</b></span><span class="seal rival"><small id="seal-rival-name">RIVAL</small><b id="seal-rival">0</b></span><span id="hud-note"></span></div>
   </div>
   <div id="trays" aria-hidden="true" hidden></div>
+  <!-- The rival's face and a line to go with it: flavour for sighted players. -->
+  <div id="rival" aria-hidden="true" hidden></div>
   <!-- Read-outs (Describe board, Lines to watch) on paper for sighted players; #status says them aloud. -->
   <div id="readout" aria-hidden="true" hidden></div>
   <main id="screen" aria-labelledby="screen-title">
@@ -62,6 +64,7 @@
 <script src="store.js"></script>
 <script src="hub.js"></script>
 <script src="speech.js"></script>
+<script src="sound-fx.js"></script>
 <script src="ink-words.js"></script>
 <script src="ink-access.js"></script>
 <script>

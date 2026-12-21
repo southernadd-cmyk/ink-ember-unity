@@ -85,8 +85,46 @@ static class Program
         for (int k = 0; k < z; k++) if (s.Cells[s.CellAt(x, y, k)].State == CellState.Empty) Put(s, x, y, k, k % 2 == 0 ? first : MatchState.Other(first));
     }
 
-    static int Main()
+    // `dotnet run -- puzzles`: play quick games and print positions that are a forced line in exactly
+    // 1, 2 or 3 moves with one answer, as InkPuzzles cell strings to choose from.
+    static void FindPuzzles()
     {
+        var rng = new Random(2026);
+        var found = new Dictionary<int, int>();
+        for (int game = 0; game < 4000 && (found.GetValueOrDefault(1) < 6 || found.GetValueOrDefault(2) < 6 || found.GetValueOrDefault(3) < 4); game++)
+        {
+            var s = MatchState.New(null, null, Side.You, 4, 4, 1, 0, 4);
+            s.Quiet = true;
+            while (!s.Ended)
+            {
+                var legal = s.LegalMoves();
+                if (legal.Count == 0) break;
+                if (s.Turn == Side.You && s.Pending == null)
+                {
+                    int count = 0; foreach (var c in s.Cells) if (c.State != CellState.Empty) count++;
+                    for (int n = 3; n >= 1; n--)
+                    {
+                        if (found.GetValueOrDefault(n) >= (n == 3 ? 4 : 6) || count < 6 + 2 * n) continue;
+                        if (n > 1 && InkPuzzles.ForcedWin(s, n - 1)) continue;
+                        var sols = InkPuzzles.ForcedWin(s, n) ? InkPuzzles.Solutions(s, n) : null;
+                        if (sols == null || sols.Count != 1) continue;
+                        var t = s.Clone(); t.Quiet = false; t.Apply(sols[0]);
+                        var sb = new System.Text.StringBuilder();
+                        foreach (var c in s.Cells) sb.Append(c.State == CellState.Empty ? '.' : c.Owner == Side.You ? (c.State == CellState.Stone ? 'Y' : 'y') : (c.State == CellState.Stone ? 'R' : 'r'));
+                        Console.WriteLine(n + " " + sb + " " + s.SpotName(sols[0].Column) + " | " + t.EventWords());
+                        found[n] = found.GetValueOrDefault(n) + 1;
+                        break;
+                    }
+                }
+                Move m = rng.NextDouble() < 0.35 ? legal[rng.Next(legal.Count)] : InkAI.Choose(s, RivalStyle.Regular, rng);
+                if (!s.Apply(m)) break;
+            }
+        }
+    }
+
+    static int Main(string[] args)
+    {
+        if (args.Length > 0 && args[0] == "puzzles") { FindPuzzles(); return 0; }
         Console.WriteLine("Core rules");
         Test("counters fall and turns alternate", () =>
         {
@@ -330,6 +368,15 @@ static class Program
             });
         }
         Eq(MatchState.Directions.Length, 13, "directions in the tower");
+        foreach (var pz in InkPuzzles.All)
+            Test("puzzle " + pz.Id + " (" + pz.Title + "): a line in exactly " + pz.Moves + ", one answer", () =>
+            {
+                var s = pz.Start();
+                Is(MatchState.Load(s.Save()) != null, "a legal position");
+                Is(InkPuzzles.ForcedWin(s, pz.Moves), "forced in " + pz.Moves);
+                Is(pz.Moves == 1 || !InkPuzzles.ForcedWin(s, pz.Moves - 1), "not quicker");
+                Eq(InkPuzzles.Solutions(s, pz.Moves).Count, 1, "first moves that win");
+            });
         Test("a Chilli locks a neighbouring spot on the tray: 2 from a corner, 4 from the middle", () =>
         {
             var s = MatchState.New(new Dictionary<Chip, int> { { Chip.Chilli, 1 } }, null, Side.You, 5, 5, 3, 1, 5);
