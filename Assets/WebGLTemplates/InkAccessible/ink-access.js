@@ -501,8 +501,8 @@
       { id: 'text', label: 'Text size: ' + (largeText() ? 'Large' : 'Standard'), act: () => {
         display.text = largeText() ? 'standard' : 'large'; saveDisplay(); again('text', largeText() ? 'Large text on' : 'Standard text size');
       } },
-      { id: 'print', label: 'Headings: ' + (display.print ? 'Clear print' : 'Handwritten'), act: () => {
-        display.print = !display.print; saveDisplay(); again('print', display.print ? 'Clear print headings' : 'Handwritten headings');
+      { id: 'print', label: 'Lettering: ' + (display.print ? 'Clear print' : 'Brushed'), act: () => {
+        display.print = !display.print; saveDisplay(); again('print', display.print ? 'Clear print lettering' : 'Brushed lettering');
       } },
       { id: 'back', label: 'Back', act: () => settingsBack() },
     ];

@@ -1,6 +1,6 @@
 /* Ink & Ember: ink on parchment. One screen at a time, no scrolling above 600 x 420. */
-/* Kalam (SIL OFL 1.1, see OFL-Kalam.txt) for headings only; everything you read to play is in the
-   plain system font, which is easier to read. */
+/* Kalam (SIL OFL 1.1, see OFL-Kalam.txt) for the brushed choices and messages; the Lettering setting
+   (Clear print) swaps everything to the plain system font, which some find easier to read. */
 @font-face { font-family: "Kalam"; src: url("Kalam-Regular.ttf") format("truetype"); font-display: swap; }
 /* Astloch (SIL Open Font License, OFL-Astloch.txt): the title and screen headings. Its regular weight is
    very thin, so headings use the bold. */
@@ -91,6 +91,52 @@ html.hc .tile { background: #000; color: #fff; border-color: #fff; }
 html.hc .tile[aria-pressed="true"] { background: #fff; color: #000; }
 
 #status { margin: 0; min-height: 1.4em; font-weight: 600; color: var(--ink-soft); }
+
+/* ── The page as an ink painting ───────────────────────────────
+   One sheet of paper: the board bleeds into it with no frame, and the choices are brushed words with
+   a faint stroke under each, not boxes. The scan highlight is a vermilion brush swash behind the word
+   with a seal mark before it, so it never depends on colour alone. High contrast keeps plain boxes. */
+:root {
+  --stroke: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'%3E%3Cpath d='M2 7C40 3 90 4 140 5s50 1 57 2c-8 3-40 2-80 2S30 10 2 7z' fill='%2324211b'/%3E%3C/svg%3E");
+  --swash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M3 22C20 9 70 6 120 8s70 4 76 11c3 6-6 11-30 13s-70 3-110 2S-2 30 3 22z' fill='%23c8402f'/%3E%3Cpath d='M30 13c40-3 90-3 140 1M24 31c50 2 100 1 150-3' stroke='%23f4eedf' stroke-width='1.2' opacity='.35' fill='none'/%3E%3C/svg%3E");
+}
+body { background: var(--paper) url("StreamingAssets/art/paper.jpg") center / cover fixed; }
+#app { padding: 6px 18px 8px; gap: 4px; }
+#bar { border-bottom: 0; padding: 0; }
+#game-name { font-size: 1.45rem; opacity: .85; }
+#scan-status { font-family: var(--brush); font-weight: 400; }
+#screen { gap: 10px; }
+#unity-canvas { border: 0; background: transparent;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 3%, #000 97%, transparent), linear-gradient(to bottom, transparent, #000 4%, #000 96%, transparent);
+  -webkit-mask-composite: source-in; mask-composite: intersect; }
+#load { border: 0; background: transparent; font-family: var(--brush); }
+
+#side { flex: 0 1 15em; min-width: 12em; gap: 4px; justify-content: center; }
+#screen-title { font-size: 2.1rem; line-height: 1.05; }
+#score { border: 0; padding: 0; font-family: var(--brush); font-weight: 400; font-size: 1.05rem; }
+#score::before { content: ""; display: inline-block; width: .75em; height: .75em; margin-right: .45em; background: var(--vermilion); border-radius: 2px; transform: rotate(-4deg); vertical-align: -.05em; }
+#body { font-size: .92rem; color: var(--ink-soft); }
+#body p { margin: 0 0 .35em; }
+#body .note { font-size: .88em; font-style: italic; }
+#choices { gap: 0; margin-top: 4px; }
+#choices.many { gap: 0 14px; }
+
+.btn { font-family: var(--brush); font-weight: 400; font-size: 1.12rem; line-height: 1.2; background: var(--stroke) left 0.3em bottom 0.15em / calc(100% - .6em) .32em no-repeat; border: 0; border-radius: 0; padding: .38em .5em .42em 1.25em; min-height: 2.35em; position: relative; }
+.btn:hover { background-color: transparent; color: #000; }
+.btn:hover:not(:disabled) { background-image: var(--stroke); background-size: calc(100% - .6em) .45em; }
+.btn:disabled { opacity: .35; }
+.btn.scan-hi { background: var(--swash) center / 100% 100% no-repeat; box-shadow: none; color: #fff; font-weight: 700; }
+.btn.scan-hi::before { content: ""; position: absolute; left: .25em; top: 50%; width: .6em; height: .6em; margin-top: -.3em; background: var(--ink); border: 2px solid #fff; transform: rotate(45deg); }
+.btn.scan-paused { box-shadow: none !important; outline: 3px solid var(--highlight); outline-offset: 2px; }
+.btn:focus-visible { outline: 2px dashed var(--ink); outline-offset: 1px; }
+#status { font-family: var(--brush); font-weight: 400; font-size: 1.02rem; }
+
+html.hc body { background: #000; }
+html.hc #unity-canvas { -webkit-mask-image: none; mask-image: none; }
+html.hc .btn { font-family: var(--font); font-weight: 700; background: #000; border: 3px solid #fff; border-radius: 10px; margin-bottom: 6px; }
+html.hc .btn.scan-hi { background: #fff; color: #000; }
+html.hc .btn.scan-hi::before { background: #000; border-color: #000; }
+html.hc #score::before { background: #fff; }
 
 /* Narrow or short screens: stack, and allow scrolling. */
 @media (max-width: 760px), (max-height: 420px) {
