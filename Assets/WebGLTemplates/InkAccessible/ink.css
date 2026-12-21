@@ -2,6 +2,10 @@
 /* Kalam (SIL OFL 1.1, see OFL-Kalam.txt) for headings only; everything you read to play is in the
    plain system font, which is easier to read. */
 @font-face { font-family: "Kalam"; src: url("Kalam-Regular.ttf") format("truetype"); font-display: swap; }
+/* Astloch (SIL Open Font License, OFL-Astloch.txt): the title and screen headings. Its regular weight is
+   very thin, so headings use the bold. */
+@font-face { font-family: "Astloch"; src: url("Astloch-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Astloch"; src: url("Astloch-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
 :root {
   --paper: #f4eedf;
   --paper-deep: #e9e0ca;
@@ -14,7 +18,7 @@
   --base: 18px;
 }
 html.large-text { --base: 22px; }
-html.clear-print { --brush: var(--font); }
+html.clear-print { --brush: var(--font); --display: var(--font); }
 html.hc { --paper: #000; --paper-deep: #000; --ink: #fff; --ink-soft: #fff; --vermilion: #fff; }
 
 * { box-sizing: border-box; }
@@ -24,7 +28,7 @@ html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink
 #app { display: flex; flex-direction: column; height: 100%; max-width: 1500px; margin: 0 auto; padding: 8px 16px; gap: 6px; }
 #bar { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 2px solid var(--ink); padding-bottom: 2px; }
 #bar p { margin: 0; }
-#game-name { font-family: var(--brush); font-size: 1.35rem; font-weight: 700; }
+#game-name { font-family: var(--display, "Astloch", var(--brush)); font-size: 1.6rem; font-weight: 700; letter-spacing: .02em; }
 #scan-status { font-weight: 700; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
 
 #screen { flex: 1; min-height: 0; display: flex; gap: 20px; }
@@ -49,7 +53,7 @@ html.hc #unity-canvas { filter: grayscale(1) contrast(1.4); }
 
 /* Side panel and choices */
 #side { flex: 0 1 21em; min-width: 15em; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-#screen-title { font-family: var(--brush); font-size: 1.7rem; line-height: 1.15; margin: 4px 0 0; outline: none; }
+#screen-title { font-family: var(--display, "Astloch", var(--brush)); font-size: 2rem; font-weight: 700; line-height: 1.15; margin: 4px 0 0; outline: none; }
 #score { margin: 0; font-weight: 800; border-left: 6px solid var(--vermilion); padding: 2px 10px; }
 #score[hidden] { display: none; }
 #body p { margin: 0 0 .5em; }
