@@ -94,11 +94,9 @@ html.hc .tile[aria-pressed="true"] { background: #fff; color: #000; }
 
 /* ── The page as an ink painting ───────────────────────────────
    One sheet of paper: the board bleeds into it with no frame, and the choices are brushed words with
-   a faint stroke under each, not boxes. The scan highlight is a vermilion brush swash behind the word
-   with a seal mark before it, so it never depends on colour alone. High contrast keeps plain boxes. */
+   no boxes. The scan highlight is a vermilion seal beside the word and a heavy stroke under it. High contrast keeps plain boxes. */
 :root {
   --stroke: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'%3E%3Cpath d='M2 7C40 3 90 4 140 5s50 1 57 2c-8 3-40 2-80 2S30 10 2 7z' fill='%2324211b'/%3E%3C/svg%3E");
-  --swash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M3 22C20 9 70 6 120 8s70 4 76 11c3 6-6 11-30 13s-70 3-110 2S-2 30 3 22z' fill='%23c8402f'/%3E%3Cpath d='M30 13c40-3 90-3 140 1M24 31c50 2 100 1 150-3' stroke='%23f4eedf' stroke-width='1.2' opacity='.35' fill='none'/%3E%3C/svg%3E");
 }
 body { background: var(--paper) url("StreamingAssets/art/paper.jpg") center / cover fixed; }
 #app { padding: 6px 18px 8px; gap: 4px; }
@@ -125,12 +123,13 @@ body { background: var(--paper) url("StreamingAssets/art/paper.jpg") center / co
 #choices { gap: 0; margin-top: 4px; }
 #choices.many { gap: 0 14px; }
 
-.btn { font-family: var(--brush); font-weight: 400; font-size: 1.12rem; line-height: 1.2; background: var(--stroke) left 0.3em bottom 0.15em / calc(100% - .6em) .32em no-repeat; border: 0; border-radius: 0; padding: .38em .5em .42em 1.25em; min-height: 2.35em; position: relative; }
-.btn:hover { background-color: transparent; color: #000; }
-.btn:hover:not(:disabled) { background-image: var(--stroke); background-size: calc(100% - .6em) .45em; }
+/* Choices are brushed words with no box. The one the scan is on gets a vermilion seal stamped beside it
+   and a heavy brush stroke under it, and its words go bold: shape, weight and colour, not colour alone. */
+.btn { font-family: var(--brush); font-weight: 400; font-size: 1.15rem; line-height: 1.2; background: none; border: 0; border-radius: 0; padding: .34em .5em .34em 2em; min-height: 2.3em; position: relative; }
+.btn:hover:not(:disabled) { background: var(--stroke) left 2em bottom .12em / calc(100% - 2.5em) .3em no-repeat; color: #000; }
 .btn:disabled { opacity: .35; }
-.btn.scan-hi { background: var(--swash) center / 100% 100% no-repeat; box-shadow: none; color: #fff; font-weight: 700; }
-.btn.scan-hi::before { content: ""; position: absolute; left: .25em; top: 50%; width: .6em; height: .6em; margin-top: -.3em; background: var(--ink); border: 2px solid #fff; transform: rotate(45deg); }
+.btn.scan-hi { background: var(--stroke) left 2em bottom .04em / calc(100% - 2.3em) .6em no-repeat; box-shadow: none; color: var(--ink); font-weight: 700; }
+.btn.scan-hi::before { content: ""; position: absolute; left: .2em; top: 50%; width: 1.25em; height: 1.25em; margin-top: -.66em; background: var(--highlight); border-radius: 3px 2px 4px 2px; transform: rotate(-4deg); box-shadow: inset 0 0 0 2px var(--highlight), inset 0 0 0 4px var(--paper); }
 .btn.scan-paused { box-shadow: none !important; outline: 3px solid var(--highlight); outline-offset: 2px; }
 .btn:focus-visible { outline: 2px dashed var(--ink); outline-offset: 1px; }
 #status { font-family: var(--brush); font-weight: 400; font-size: 1.02rem; }
