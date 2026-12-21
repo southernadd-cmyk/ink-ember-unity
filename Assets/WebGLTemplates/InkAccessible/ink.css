@@ -212,7 +212,7 @@ html.hc #score::before { background: #fff; }
   #app.tower-board #trays:not([hidden]) { display: grid; position: absolute; z-index: 2; left: 55vw; right: 4vw; top: 19vh; bottom: 23vh;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 3.2vh 3vw; align-content: center; }
   .tray { display: flex; flex-direction: column; gap: .5vh; min-height: 0; }
-  .tray p { margin: 0; font-family: var(--display); font-size: clamp(1rem, 3vh, 1.7rem); line-height: 1; color: var(--sumi); text-shadow: 0 0 8px var(--washi), 0 0 3px var(--washi); }
+  .tray p { align-self: flex-start; margin: 0; padding: .12em .45em .2em; font-family: var(--display); font-size: clamp(1rem, 3vh, 1.7rem); line-height: 1; color: var(--sumi); background: rgba(246,239,221,.92); border-radius: 2px; }
   .map { position: relative; height: min(22vh, 100%); aspect-ratio: var(--w) / var(--d); max-width: 100%; display: grid; grid-template-columns: repeat(var(--w), 1fr); grid-template-rows: repeat(var(--d), 1fr); place-items: center;
     padding: 4%; box-sizing: border-box; background: rgba(246,239,221,.94); border-radius: 3px; box-shadow: 0 0 0 4px var(--sumi), 0 8px 0 4px rgba(20,17,13,.22); }
   .map .kanji { position: absolute; right: 4%; bottom: -12%; font-family: var(--display); font-size: 13vh; line-height: 1; color: rgba(20,17,13,.07); pointer-events: none; }

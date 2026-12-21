@@ -340,6 +340,7 @@ namespace InkEmber
         }
 
         // The scan highlight, locks, the Gong, and the last counter played.
+        const float GhostAlpha = 0.5f, LitShaft = 0.06f;
         void Mark()
         {
             if (ghosts == null || shown == null) return;
@@ -357,15 +358,20 @@ namespace InkEmber
                 {
                     ghosts[spot].localPosition = CellPosition(landing * spots + spot);
                     ghosts[spot].localRotation = CellRotation();
-                    Tint(ghosts[spot], new Color(highlightColour.r, highlightColour.g, highlightColour.b, 0.75f));
+                    // A faint ghost counter where it would land: the counters around it stay readable.
+                    Tint(ghosts[spot], new Color(highlightColour.r, highlightColour.g, highlightColour.b, GhostAlpha));
                 }
                 bool locked = spot == lockedSpot, forced = spot == forcedSpot;
-                columns[spot].gameObject.SetActive(!trays && (lit || locked || forced));
-                if (!trays && (lit || locked || forced))
+                // A shaft of colour up the stack: only a whisper for the scanned spots in the tower, so it
+                // doesn't bury the counters; stronger on the flat board, and for locked or forced stacks.
+                float shaft = lit ? (flat ? 0.22f : LitShaft) : 0.14f;
+                bool column = !trays && (lit || locked || forced) && shaft > 0f;
+                columns[spot].gameObject.SetActive(column);
+                if (column)
                 {
                     Color c = lit ? highlightColour : forced ? GongColour : LockColour;
                     columns[spot].localPosition = flat ? new Vector3(top.x, height * Spot / 2f, -0.05f) : TowerSpot(spot) + Vector3.up * (height * Layer + 0.2f) / 2f;
-                    Tint(columns[spot], new Color(c.r, c.g, c.b, lit ? 0.22f : 0.14f));
+                    Tint(columns[spot], new Color(c.r, c.g, c.b, shaft));
                 }
                 // A ring over the top of the stack (or round the landing place, in the trays view).
                 bool ring = lit || forced;
@@ -533,7 +539,7 @@ namespace InkEmber
             cam.depth = 0;
             cam.ResetProjectionMatrix();
             float aspect = Mathf.Max(0.3f, cam.aspect);
-            float right = insets ? InsetSplit - 0.02f : 0.97f;
+            float right = insets ? InsetSplit : 0.97f;
             if (mode == Mode.Trays && !flat)
             {
                 cam.orthographic = true;
@@ -555,8 +561,10 @@ namespace InkEmber
                     cam.projectionMatrix = p;
                 }
                 // The box the camera must show: the tower and its labels.
-                float ex = width * Spot / 2f + 0.75f, ez = flat ? 0.6f : depth * Spot / 2f + 0.75f;
-                float top = (flat ? height * Spot : height * Layer) + 0.5f, bottom = -0.5f;
+                // Tight to the tower in the tower view (the tray labels sit just left of it), so it fills its side.
+                float pad = flat ? 0.75f : 0.4f;
+                float ex = width * Spot / 2f + pad, ez = flat ? 0.6f : depth * Spot / 2f + pad;
+                float top = (flat ? height * Spot : height * Layer) + (flat ? 0.5f : 0.35f), bottom = flat ? -0.5f : -0.3f;
                 Vector3 centre = new Vector3(0f, (top + bottom) / 2f, 0f);
                 Quaternion turn = Quaternion.Euler(flat ? 8f : 30f, (flat ? 0f : 28f) + yaw, 0f);
                 cam.transform.rotation = turn;
@@ -572,7 +580,7 @@ namespace InkEmber
                         Vector3 corner = new Vector3((c & 1) == 0 ? -ex : ex, (c & 2) == 0 ? bottom : top, (c & 4) == 0 ? -ez : ez);
                         Vector3 v = cam.WorldToViewportPoint(corner);
                         // Clear of the page's command bar along the bottom and its banner and seals along the top.
-                        fits = v.z > 0f && v.x > 0.03f && v.x < right && v.y > 0.2f && v.y < 0.83f;
+                        fits = v.z > 0f && v.x > 0.06f && v.x < right && v.y > 0.19f && v.y < 0.86f;
                     }
                     if (fits) far = mid; else near = mid;
                 }
