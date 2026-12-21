@@ -221,7 +221,14 @@ html.hc #score::before { background: #fff; }
 
   /* The rival, top right: a brush portrait on a paper disc, and their line on a slip beside it. */
   #app.board #rival:not([hidden]) { display: flex; flex-direction: row-reverse; align-items: center; gap: .6vw; position: absolute; z-index: 3; right: 2.4vw; top: 2.2vh; max-width: 30vw; pointer-events: none; }
-  #rival svg { flex: none; width: clamp(64px, 12vh, 112px); height: auto; border-radius: 50%; background: #f6efdd; box-shadow: 0 0 0 4px var(--sumi), 0 6px 0 4px rgba(20,17,13,.22); }
+  #rival .mask { flex: none; width: clamp(64px, 12vh, 112px); aspect-ratio: 1; object-fit: cover; object-position: 50% 30%; border-radius: 50%; background: #f6efdd; filter: grayscale(1) sepia(.25) contrast(1.15); box-shadow: 0 0 0 4px var(--sumi), 0 6px 0 4px rgba(20,17,13,.22); transform-origin: 50% 80%; }
+  #rival[data-mood=think] .mask { transform: rotate(-6deg); transition: transform .4s; }
+  #rival[data-mood=scored] .mask, #rival[data-mood=won] .mask { animation: mask-nod .7s ease-out; box-shadow: 0 0 0 4px var(--vermilion, #c0442c), 0 6px 0 4px rgba(20,17,13,.22); }
+  #rival[data-mood=stung] .mask, #rival[data-mood=lost] .mask { animation: mask-shake .5s ease-out; filter: grayscale(1) contrast(1.15) brightness(.85); }
+  #rival[data-mood=blocked] .mask { animation: mask-shake .35s ease-out; }
+  @keyframes mask-nod { 30% { transform: translateY(5px) rotate(3deg); } }
+  @keyframes mask-shake { 20% { transform: rotate(-7deg); } 50% { transform: rotate(6deg); } 80% { transform: rotate(-3deg); } }
+  @media (prefers-reduced-motion: reduce) { #rival .mask { animation: none !important; transition: none !important; } }
   #rival p { margin: 0; padding: .45em .8em .5em; max-width: 15em; background: rgba(246,239,221,.95); box-shadow: 0 0 0 3px var(--sumi); font-size: .9rem; line-height: 1.3; color: var(--sumi); text-align: right; }
   #rival p b { display: block; font-family: var(--display); font-weight: 400; font-size: 1.05rem; }
   #rival p span { font-style: italic; }

@@ -15,7 +15,7 @@ const COLS = 7, ROWS = 8;
 const plainMoves = () => [...Array(COLS).keys()].map(c => 'drop|plain|' + c + '|-1');
 function state(over = {}) {
   const s = { columns: COLS, rows: ROWS, target: 2, playerScore: 0, rivalScore: 0, playerTurn: true, ended: false, winner: 0,
-    message: 'Your turn.', rival: 'regular', rivalName: 'The Regular',
+    message: 'Your turn.', rival: 'regular', rivalName: 'The Gardener',
     owners: Array(56).fill(0), states: Array(56).fill(0), chips: Array(56).fill(0), stones: Array(56).fill(false),
     legal: Array(7).fill(true), moves: plainMoves(), choices: [], lockedColumn: -1, forcedColumn: -1, seals: 1,
     kitIds: ['chilli', 'gong'], kitCharges: [1, 1], save: '', lastColumn: -1, lastRow: -1, lastOwner: 0, ...over };
@@ -77,7 +77,7 @@ test('Unity states are checked before they are trusted', () => {
 });
 
 test('saves from both engine formats are accepted, others are not', () => {
-  const base = { rivalName: 'The Regular', playerScore: 0, rivalScore: 0 };
+  const base = { rivalName: 'The Gardener', playerScore: 0, rivalScore: 0 };
   assert.ok(W.validSave({ v: 2, save: 'regular~v1|7|8|2|1|1|0,0|1,0|0,0|x', ...base }), 'flat v1');
   assert.ok(W.validSave({ v: 2, save: 'regular~v2|4|4|4|2|1|1|0,0|1,0|0,0|x', ...base }), 'tower v2');
   assert.ok(!W.validSave({ v: 2, save: 'regular~v3|x', ...base }), 'unknown format');
@@ -126,14 +126,14 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
   assert.equal(w.localStorage.getItem('ink-ember-match'), null);
   choice('New game').click();
   assert.equal(q('screen-title').textContent, 'Choose a rival');
-  choice('The Neighbouring Chef').click(); choice('The flat board').click(); choice('You start').click();
+  choice('The Monk').click(); choice('The flat board').click(); choice('You start').click();
   assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'chef|flat|you']);
   assert.equal(q('screen-title').textContent, 'Your turn');
   assert.equal(JSON.parse(w.localStorage.getItem('ink-ember-match')).save.split('~')[0], 'chef', 'saved at the start of your turn');
   assert.equal(q('columns').hidden, true, 'no grid of buttons: the columns are choices beside the board');
   choice('Column 4, lands in row 1').click();
   assert.deepEqual(calls[calls.length - 1], ['PlayMove', 'drop|plain|3|-1']);
-  assert.equal(q('screen-title').textContent, 'The Regular\'s turn');
+  assert.equal(q('screen-title').textContent, 'The Gardener\'s turn');
   assert.ok(![...q('choices').children].some(b => b.textContent.startsWith('Column')), 'no columns during the rival\'s turn');
   assert.ok(JSON.parse(w.localStorage.getItem('ink-ember-match')).save, 'the rival\'s turn doesn\'t overwrite the save');
   d.window.close();
@@ -143,7 +143,7 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
 test('chips: the hand of tiles readies a chip, shows only its columns, and puts it back', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click(); choice('You start').click();
+  choice('New game').click(); choice('The Gardener').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ moves: [...plainMoves(), 'drop|gong|2|-1', 'drop|chilli|3|2', 'drop|chilli|3|4'], kitIds: ['chilli', 'gong', 'ember'], kitCharges: [1, 2, 1], seals: 0 }));
   const tile = name => [...q('hand').children].find(b => b.querySelector('.name').textContent === name);
   assert.equal(q('hand').hidden, false, 'your hand shows on your turn');
@@ -172,7 +172,7 @@ test('chips: the hand of tiles readies a chip, shows only its columns, and puts 
 test('scanning onto a chip tile lights every spot it can go', async () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click(); choice('You start').click();
+  choice('New game').click(); choice('The Gardener').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ moves: [...plainMoves(), 'drop|gong|2|-1', 'drop|gong|5|-1'], kitIds: ['gong'], kitCharges: [1], seals: 0 }));
   const pause = ms => new Promise(r => setTimeout(r, ms));
   const press = async code => {
@@ -190,7 +190,7 @@ test('scanning onto a chip tile lights every spot it can go', async () => {
 test('five in a row: you choose which four turn to stone', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The flat board').click(); choice('You start').click();
+  choice('New game').click(); choice('The Gardener').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ save: '', moves: ['choose|0', 'choose|1'], choices: ['across row 1, columns 1 to 4', 'across row 1, columns 2 to 5'], message: 'You have a line of 5. Choose which four turn to stone.' }));
   assert.equal(q('screen-title').textContent, 'Choose your line');
   assert.ok(![...q('choices').children].some(b => b.textContent.startsWith('Column')), 'no drops while choosing');
@@ -201,10 +201,10 @@ test('five in a row: you choose which four turn to stone', () => {
 
 test('the menu pauses the rival; Continue restores the saved game into Unity', () => {
   const save = 'rider~v1|7|8|2|1|1|1,0|1,0|0,0|0,0,0,0,0,0,0,0;0,0,1,0,0,0,0,0|-1|-1|' + '000'.repeat(56);
-  const saved = { v: 2, save, rivalName: 'The Delivery Rider', playerScore: 1, rivalScore: 0 };
+  const saved = { v: 2, save, rivalName: 'The Tea Master', playerScore: 1, rivalScore: 0 };
   const { d, w, q, calls, unity, choice } = page({ saved });
   w.inkUnityReady(unity);
-  assert.match(q('body').textContent, /against The Delivery Rider: lines, you 1/);
+  assert.match(q('body').textContent, /against The Tea Master: lines, you 1/);
   choice('Continue game').click();
   assert.deepEqual(calls.find(c => c[0] === 'LoadState'), ['LoadState', save]);
   assert.equal(q('screen-title').textContent, 'Your turn');
@@ -219,7 +219,7 @@ test('the menu pauses the rival; Continue restores the saved game into Unity', (
 test('the end of a match clears the save and offers Play again', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Delivery Rider').click(); choice('The flat board').click(); choice('You start').click();
+  choice('New game').click(); choice('The Tea Master').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ ended: true, winner: 1, playerTurn: false, playerScore: 2, moves: [], save: '', message: 'Double line! You scored 2 lines at once. You win the match.', legal: Array(7).fill(false) }));
   assert.equal(q('screen-title').textContent, 'You win!');
   assert.equal(w.localStorage.getItem('ink-ember-match'), null);
@@ -263,13 +263,13 @@ test('the tower in words: spots named like a map, tray by tray, stacks from the 
 test('lines to watch: your lines, the rival\'s, and spots that give one away', () => {
   assert.equal(W.hintWords(towerState()), 'Nobody can make a line in one move, and no spot gives one away.');
   assert.equal(W.hintWords(towerState({ wins: [3], threats: [5], gifts: [9, 10] })),
-    'You can make a line now at A4. The Regular can make a line at B2. Block it by playing there. Careful: a counter at C2 and C3 would let The Regular make a line on top of it.');
+    'You can make a line now at A4. The Gardener can make a line at B2. Block it by playing there. Careful: a counter at C2 and C3 would let The Gardener make a line on top of it.');
 });
 
 test('a tower game: choose the board, then scan row by row and spot by spot', async () => {
   const { d, w, q, calls, unity, choice } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click();
+  choice('New game').click(); choice('The Gardener').click();
   assert.equal(q('screen-title').textContent, 'Choose a board');
   choice('The steamer tower').click(); choice('You start').click();
   assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'regular|tower4|you']);
@@ -305,7 +305,7 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
 test('turning the tower, on the board', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click(); choice('You start').click();
+  choice('New game').click(); choice('The Gardener').click(); choice('The steamer tower').click(); choice('You start').click();
   choice('Turn the tower').click();
   assert.equal(q('screen-title').textContent, 'Turn the tower');
   choice('Turn left').click();
@@ -318,7 +318,7 @@ test('turning the tower, on the board', () => {
 test('tray maps: Lines to watch marks them, and a click on a landing cell plays it', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click(); choice('You start').click();
+  choice('New game').click(); choice('The Gardener').click(); choice('The steamer tower').click(); choice('You start').click();
   push(towerState({ wins: [5], threats: [6], gifts: [9] }));
   choice('Lines to watch').click();
   assert.equal(q('readout').hidden, false, 'the words show on the board');
@@ -334,7 +334,7 @@ test('tray maps: Lines to watch marks them, and a click on a landing cell plays 
 test('reviewing a tower: a tray, then the stacks in a row', () => {
   const { d, w, q, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click(); choice('You start').click();
+  choice('New game').click(); choice('The Gardener').click(); choice('The steamer tower').click(); choice('You start').click();
   const s = towerState(); s.owners[5] = 1; s.states[5] = 1; push(s);
   choice('Menu').click(); choice('Review the tower').click();
   choice('Tray 1').click();
@@ -364,7 +364,7 @@ test('two players, and choosing who starts', () => {
 test('take back returns to the start of your previous turn', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click(); choice('You start').click();
+  choice('New game').click(); choice('The Gardener').click(); choice('The steamer tower').click(); choice('You start').click();
   assert.equal(choice('Take back'), undefined, 'nothing to take back yet');
   const first = calls.length;
   const owners = Array(64).fill(0), states = Array(64).fill(0);
@@ -396,9 +396,9 @@ test('puzzles: listed, started, solved and remembered, with a challenge for all 
 test('challenges: a win against the Chef is recorded and listed', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Neighbouring Chef').click(); choice('The steamer tower').click(); choice('You start').click();
-  push(towerState({ rival: 'chef', rivalName: 'The Neighbouring Chef', ended: true, playerTurn: false, winner: 1, playerScore: 2, rivalScore: 0, first: 1, save: '', message: 'You win the match.' }));
-  assert.match(q('status').textContent, /Challenge complete: .*First win, Clean sweep, Outwait the Chef/);
+  choice('New game').click(); choice('The Monk').click(); choice('The steamer tower').click(); choice('You start').click();
+  push(towerState({ rival: 'chef', rivalName: 'The Monk', ended: true, playerTurn: false, winner: 1, playerScore: 2, rivalScore: 0, first: 1, save: '', message: 'You win the match.' }));
+  assert.match(q('status').textContent, /Challenge complete: .*First win, Clean sweep, Outwait the Monk/);
   choice('Main menu').click(); choice('Challenges').click();
   assert.match(q('body').textContent, /✓ First win/);
   d.window.close();

@@ -19,15 +19,15 @@ namespace InkEmber.Rules
         public Dictionary<Chip, int> Kit = new Dictionary<Chip, int>();
         public int Seals;
 
-        public static readonly RivalStyle Regular = new RivalStyle { Id = "regular", Name = "The Regular", Teaches = "Threats and blocks", Depth = 2, Mistake = 0.25 };
+        public static readonly RivalStyle Regular = new RivalStyle { Id = "regular", Name = "The Gardener", Teaches = "Threats and blocks", Depth = 2, Mistake = 0.25 };
         public static readonly RivalStyle Rider = new RivalStyle
         {
-            Id = "rider", Name = "The Delivery Rider", Teaches = "Spotting forks", Depth = 3, Attack = 1.5, Defend = 0.8, Mistake = 0.1,
+            Id = "rider", Name = "The Tea Master", Teaches = "Spotting forks", Depth = 3, Attack = 1.5, Defend = 0.8, Mistake = 0.1,
             Kit = new Dictionary<Chip, int> { { Chip.Chilli, 1 } },
         };
         public static readonly RivalStyle Chef = new RivalStyle
         {
-            Id = "chef", Name = "The Neighbouring Chef", Teaches = "Odd and even rows", Depth = 4, Defend = 1.3, Parity = 2.2,
+            Id = "chef", Name = "The Monk", Teaches = "Odd and even rows", Depth = 4, Defend = 1.3, Parity = 2.2,
             Kit = new Dictionary<Chip, int> { { Chip.Spark, 1 } }, Seals = 1,
         };
         public static RivalStyle ById(string id)

@@ -1,0 +1,15 @@
+Pictures used in Ink & Ember. All are public domain under The Metropolitan
+Museum of Art's Open Access policy (Creative Commons Zero, CC0). Files are
+the Met's web-size images, unaltered; the game adds a grey tint in the page.
+
+gardener.jpg    Noh Mask: Kojo (Old Man), Japan, 19th century. Rogers Fund, 1925.
+                https://www.metmuseum.org/art/collection/search/45140
+tea-master.jpg  Chujo Noh Mask, Genkyu Michinaga, Japan, 18th century.
+                Purchase, Lila Acheson Wallace Gift, 1993.
+                https://www.metmuseum.org/art/collection/search/45493
+monk.jpg        Noh Mask of an Old Man (Asakurajo), Ogawa Haritsu (Ritsuo),
+                Japan, 18th century. H. O. Havemeyer Collection, Bequest of
+                Mrs. H. O. Havemeyer, 1929.
+                https://www.metmuseum.org/art/collection/search/49105
+landscape.jpg   Landscape, Kano Motonobu, Japan, 16th century. Fletcher Fund, 1951.
+                https://www.metmuseum.org/art/collection/search/45070

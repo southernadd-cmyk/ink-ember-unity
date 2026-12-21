@@ -36,24 +36,24 @@
   // Each rival's lines, by moment: start, scored (a line of theirs), stung (a line of yours),
   // blocked (they stopped your line), won, lost, draw. Shown beside their face; never spoken.
   const RIVALS = [
-    { id: 'regular', name: 'The Regular', teaches: 'Learns threats and blocks. Makes the odd mistake.', quips: {
-      start: ['Same table as always?', 'Go on then, you first.'],
-      scored: ['Ha! Didn\'t see that, did you?', 'That one\'s mine.'],
-      stung: ['Oh, well played.', 'Hm. I was looking at the other tray.'],
-      blocked: ['Not that one, friend.', 'I saw it. Just.'],
-      won: ['Good game. Same time tomorrow?'], lost: ['You\'ve been practising.'], draw: ['Even. Fair enough.'] } },
-    { id: 'rider', name: 'The Delivery Rider', teaches: 'Plays fast and attacks: watch for two threats at once.', quips: {
-      start: ['Quick one, I\'ve got deliveries.', 'Let\'s go, let\'s go.'],
-      scored: ['Delivered!', 'Two places at once. Can\'t block both.'],
-      stung: ['Wait, what? Okay. Okay.', 'Took a wrong turn there.'],
-      blocked: ['Closed that road.', 'Nope. Detour.'],
-      won: ['Done, and still on time.'], lost: ['Fine. You win this round.'], draw: ['Gridlock.'] } },
-    { id: 'chef', name: 'The Neighbouring Chef', teaches: 'Patient, and plays for the odd and even layers.', quips: {
-      start: ['Patience. Good things take time.', 'Every tray in its order.'],
-      scored: ['Slow cooking pays.', 'The bottom trays were ready.'],
-      stung: ['Ah. Overcooked that one.', 'A fine move. Noted.'],
-      blocked: ['Not on my watch.', 'I keep an eye on every tray.'],
-      won: ['A well-balanced game.'], lost: ['You out-waited me.'], draw: ['A tidy stalemate.'] } },
+    { id: 'regular', name: 'The Gardener', art: 'gardener.jpg', teaches: 'Learns threats and blocks. Makes the odd mistake.', quips: {
+      start: ['Mud on my boots, but I\'ll play.', 'A game before the watering?'],
+      scored: ['Ha! That one took root.', 'Planted it three moves ago.'],
+      stung: ['Oh, well grown.', 'Hm. I was weeding the other tray.'],
+      blocked: ['Pruned that one.', 'Not in my garden.'],
+      won: ['Good game. Same bench tomorrow?'], lost: ['You\'ve been practising.'], draw: ['Even rows. Fair enough.'] } },
+    { id: 'rider', name: 'The Tea Master', art: 'tea-master.jpg', teaches: 'Precise and quick to strike: watch for two threats at once.', quips: {
+      start: ['The water is hot. Shall we?', 'One move, one breath.'],
+      scored: ['Whisked.', 'Two cups poured at once. You can only drink one.'],
+      stung: ['Ah. The tea was too strong.', 'A clean stroke. I bow to it.'],
+      blocked: ['Not that cup.', 'Steady hands.'],
+      won: ['A well-served game.'], lost: ['You out-poured me.'], draw: ['The pot is empty. Even.'] } },
+    { id: 'chef', name: 'The Monk', art: 'monk.jpg', teaches: 'Patient, and plays for the odd and even trays.', quips: {
+      start: ['Sit. There is no hurry.', 'Every tray in its season.'],
+      scored: ['The low trays ripen first.', 'Patience pays its own way.'],
+      stung: ['Mm. A lesson, kindly given.', 'I was thinking of the moon.'],
+      blocked: ['A quiet hand closes the gate.', 'I watch every tray.'],
+      won: ['Stillness wins.'], lost: ['You waited longer. Well done.'], draw: ['Balance.'] } },
   ];
   const FRIEND = { id: 'friend', name: 'A friend, on this device', teaches: 'Two players take turns. Ink plays black, Ember plays red.' };
 
@@ -75,8 +75,8 @@
     { id: 'double', name: 'Two with one', how: 'Score two lines with a single counter.' },
     { id: 'clean', name: 'Clean sweep', how: 'Win without the rival scoring a line.' },
     { id: 'second', name: 'From behind', how: 'Win a match the rival started.' },
-    { id: 'rider', name: 'Outpace the Rider', how: 'Beat The Delivery Rider.' },
-    { id: 'chef', name: 'Outwait the Chef', how: 'Beat The Neighbouring Chef.' },
+    { id: 'rider', name: 'Match the Tea Master', how: 'Beat The Tea Master.' },
+    { id: 'chef', name: 'Outwait the Monk', how: 'Beat The Monk.' },
     { id: 'big', name: 'The big tower', how: 'Win on the big tower.' },
     { id: 'chips', name: 'Hot and spark', how: 'Use both a Chilli and a Spark in one match, and win it.' },
     { id: 'puzzles', name: 'Puzzle master', how: 'Solve every puzzle.' },
@@ -84,7 +84,7 @@
 
   const BOARDS = [
     { id: 'tower4', name: 'The steamer tower', detail: '4 by 4 spots, 4 trays high. Lines run in every direction, even through the tower. First to 2 lines.' },
-    { id: 'tower5', name: 'The big tower', detail: '5 by 5 spots, 5 trays high, for the Night Market. First to 3 lines.' },
+    { id: 'tower5', name: 'The big tower', detail: '5 by 5 spots, 5 trays high, for a long game. First to 3 lines.' },
     { id: 'flat', name: 'The flat board', detail: '7 columns, 8 rows, like classic four in a row. First to 2 lines. A gentle start.' },
   ];
 

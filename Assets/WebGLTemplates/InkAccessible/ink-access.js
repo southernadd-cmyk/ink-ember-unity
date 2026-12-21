@@ -257,7 +257,7 @@
     $('seal-you').textContent = game.playerScore;
     $('seal-rival').textContent = game.rivalScore;
     $('seal-you-name').textContent = twoPlayer() ? 'INK' : 'YOU';
-    $('seal-rival-name').textContent = twoPlayer() ? 'EMBER' : game.puzzle ? 'CHEF' : 'RIVAL';
+    $('seal-rival-name').textContent = twoPlayer() ? 'EMBER' : game.puzzle ? 'MONK' : 'RIVAL';
     $('hud-note').textContent = game.puzzle ? 'puzzle · ' + game.puzzleLeft + (game.puzzleLeft === 1 ? ' move left' : ' moves left')
       : 'first to ' + game.target + ' line' + (game.target === 1 ? '' : 's') + ' · ' + (twoPlayer() ? 'two players' : 'vs ' + game.rivalName);
   }
@@ -491,7 +491,7 @@
     );
     const paras = [];
     if (!mine) paras.push(rival + ' is thinking…');
-    else if (inPuzzle() && armed === 'plain') paras.push('Make a line ' + (game.puzzleLeft === 1 ? 'with this move.' : 'within ' + game.puzzleLeft + ' moves, whatever The Neighbouring Chef plays.'));
+    else if (inPuzzle() && armed === 'plain') paras.push('Make a line ' + (game.puzzleLeft === 1 ? 'with this move.' : 'within ' + game.puzzleLeft + ' moves, whatever The Monk plays.'));
     else if (armed === 'seal') paras.push('Choose a ' + W.chooseWord(game) + ' holding one of your stones. It is locked for ' + rival + '\'s next turn.');
     else if (armed !== 'plain') paras.push('Choose a ' + W.chooseWord(game) + ' for your ' + kindName(armed) + '. ' + W.chipById(armed).summary);
     else {
@@ -614,7 +614,7 @@
     choices.push({ id: 'back', label: 'Back', act: () => showMain('puzzles') });
     const done = W.PUZZLES.filter(p => has('puzzles', p.id)).length;
     show({ id: 'puzzles', title: 'Puzzles', keepId, say: 'Puzzles. ' + done + ' of ' + W.PUZZLES.length + ' solved.',
-      paragraphs: ['A set position on the steamer tower. Make a line within the moves given, whatever The Neighbouring Chef plays. Each has one answer.', done + ' of ' + W.PUZZLES.length + ' solved.'],
+      paragraphs: ['A set position on the steamer tower. Make a line within the moves given, whatever The Monk plays. Each has one answer.', done + ' of ' + W.PUZZLES.length + ' solved.'],
       choices });
   }
   function showChallenges() {
@@ -668,7 +668,8 @@
     if (c) newly.push(c.name);
   }
 
-  // The rival's face, top right: a brush portrait whose look follows the match, and a line to go with it.
+  // The rival's face, top right: an old Noh mask (public domain, The Met; see art/CREDITS.txt). A mask keeps
+  // one expression, so the mood shows in its line and a small movement of the disc.
   let mood = 'calm', quip = '';
   function face(m, keepLine = false) {
     mood = m === 'start' ? 'calm' : m;
@@ -684,36 +685,9 @@
     const show = !!game && !twoPlayer() && !!current && current.board;
     box.hidden = !show;
     if (!show) return;
-    box.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true">' + FACE(r.id, mood) + '</svg><p><b>' + r.name + '</b>' + (quip ? '<span>' + quip + '</span>' : '') + '</p>';
+    box.dataset.mood = mood;
+    box.innerHTML = '<img class="mask" src="art/' + r.art + '" alt=""><p><b>' + r.name + '</b>' + (quip ? '<span>' + quip + '</span>' : '') + '</p>';
   }
-  const FACE = (who, m) => {
-    const ink = 'stroke="#14110d" stroke-width="3.4" stroke-linecap="round" fill="none"';
-    const head = who === 'chef' ? '<ellipse cx="50" cy="60" rx="31" ry="27" fill="#f6efdd" ' + ink + '/>' : '<circle cx="50" cy="58" r="28" fill="#f6efdd" ' + ink + '/>';
-    const hat = who === 'regular' ? '<path d="M20 45 Q50 16 80 45 L88 48 L20 48 Z" fill="#14110d"/>'
-      : who === 'rider' ? '<path d="M19 54 Q20 18 50 18 Q80 18 81 54 Z" fill="#c0442c" ' + ink + '/><circle cx="40" cy="36" r="7" fill="#f6efdd" ' + ink + '/><circle cx="60" cy="36" r="7" fill="#f6efdd" ' + ink + '/>'
-      : '<path d="M28 40 L28 18 Q32 6 41 12 Q50 2 59 12 Q68 6 72 18 L72 40 Z" fill="#f6efdd" ' + ink + '/><path d="M28 34 L72 34" ' + ink + '/>';
-    const y = who === 'chef' ? 60 : 57;
-    const eyes = {
-      calm: '<circle cx="40" cy="' + y + '" r="2.8" fill="#14110d"/><circle cx="60" cy="' + y + '" r="2.8" fill="#14110d"/>',
-      think: '<circle cx="38" cy="' + (y - 3) + '" r="2.8" fill="#14110d"/><circle cx="58" cy="' + (y - 3) + '" r="2.8" fill="#14110d"/><path d="M33 ' + (y - 10) + ' L44 ' + (y - 13) + '" ' + ink + '/>',
-      scored: '<path d="M35 ' + y + ' Q40 ' + (y - 5) + ' 45 ' + y + ' M55 ' + y + ' Q60 ' + (y - 5) + ' 65 ' + y + '" ' + ink + '/>',
-      blocked: '<path d="M35 ' + y + ' L45 ' + y + ' M55 ' + y + ' L65 ' + y + '" ' + ink + '/><path d="M33 ' + (y - 9) + ' L45 ' + (y - 6) + '" ' + ink + '/>',
-      stung: '<circle cx="40" cy="' + y + '" r="3.4" fill="#14110d"/><circle cx="60" cy="' + y + '" r="3.4" fill="#14110d"/><path d="M33 ' + (y - 7) + ' L45 ' + (y - 11) + ' M55 ' + (y - 11) + ' L67 ' + (y - 7) + '" ' + ink + '/>',
-      lost: '<path d="M35 ' + (y - 1) + ' Q40 ' + (y + 4) + ' 45 ' + (y - 1) + ' M55 ' + (y - 1) + ' Q60 ' + (y + 4) + ' 65 ' + (y - 1) + '" ' + ink + '/>',
-    };
-    eyes.won = eyes.scored; eyes.draw = eyes.calm;
-    const my = y + 15;
-    const mouth = {
-      calm: 'M42 ' + my + ' Q50 ' + (my + 3) + ' 58 ' + my, think: 'M44 ' + (my + 1) + ' L56 ' + my,
-      scored: 'M38 ' + (my - 2) + ' Q50 ' + (my + 9) + ' 62 ' + (my - 2), won: 'M36 ' + (my - 3) + ' Q50 ' + (my + 11) + ' 64 ' + (my - 3),
-      blocked: 'M41 ' + my + ' Q50 ' + (my + 4) + ' 59 ' + (my - 2), stung: 'M41 ' + (my + 2) + ' Q45 ' + (my - 2) + ' 50 ' + (my + 2) + ' Q55 ' + (my + 6) + ' 59 ' + (my + 2),
-      lost: 'M40 ' + (my + 4) + ' Q50 ' + (my - 4) + ' 60 ' + (my + 4), draw: 'M42 ' + (my + 1) + ' L58 ' + (my + 1),
-    };
-    const tache = who === 'regular' ? '<path d="M40 ' + (my - 5) + ' Q50 ' + (my - 10) + ' 60 ' + (my - 5) + '" stroke="#14110d" stroke-width="5" stroke-linecap="round" fill="none"/>' : '';
-    const cheeks = m === 'scored' || m === 'won' ? '<circle cx="34" cy="' + (y + 9) + '" r="4" fill="#c0442c" opacity=".35"/><circle cx="66" cy="' + (y + 9) + '" r="4" fill="#c0442c" opacity=".35"/>' : '';
-    return head + hat + (eyes[m] || eyes.calm) + cheeks + '<path d="' + (mouth[m] || mouth.calm) + '" ' + ink + '/>' + tache;
-  };
-
   function showPause(keepId = null) {
     paused = true; send('SetPaused', '1');
     const resume = () => { paused = false; send('SetPaused', '0'); showPlay({ say: 'Back to the game. ' + (game && game.playerTurn ? 'Your turn.' : 'The rival\'s turn.') }); };
@@ -810,7 +784,8 @@
     ['Naming spots', ['Spots are named like a map: a letter for the row, A at the front, and a number from the left. So B3 is the second row back, third from the left.', 'To play, choose a row, then a spot in that row. Each choice lights up on the tower. Back to rows takes you back.']],
     ['Seeing the tower', ['Beside the tower, Tray by tray shows each tray as a map, lowest at the bottom left, always with row A at the front: the spot you are choosing is ringed in every tray, with a solid ring on the tray it lands on. Turn the tower turns the tower a quarter at a time.', 'Describe board reads the tower tray by tray. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
     ...(CHIPS_IN_PLAY ? [['Chips', ['Each side has two chips, used once each. A Chilli locks a spot next to it, and a Spark locks its own spot, for the other side\'s next turn. Use them to stop a block, or to keep a spot for yourself.', 'Your hand sits at the left of the bar on your turn: Plain, Chilli and Spark. Choose one to ready it; the board lights where it can go. Then choose its spot. Choose it again, or Plain, to put it back.']]] : []),
-    ['Puzzles and challenges', ['Puzzles set up a tower for you to finish: make a line within one, two or three moves, whatever the Chef plays. Hint helps; each puzzle has one answer.', 'Challenges are goals across your matches, like scoring a line through the tower or winning when the rival started. Take back undoes your last move and the rival\'s reply, except in puzzles.']],
+    ['Puzzles and challenges', ['Puzzles set up a tower for you to finish: make a line within one, two or three moves, whatever the Monk plays. Hint helps; each puzzle has one answer.', 'Challenges are goals across your matches, like scoring a line through the tower or winning when the rival started. Take back undoes your last move and the rival\'s reply, except in puzzles.']],
+    ['Pictures', ['The rivals are old Noh masks, and the hills behind the tower are a painting by Kano Motonobu. All are public domain, from The Metropolitan Museum of Art, New York.']],
     ['Two players', ['Choose A friend, on this device, to play each other. Ink plays black and Ember plays red; you take turns with the same switches. Choose who starts at the start of each game.']],
     ['Your switches', ['One switch: the highlight moves by itself. Press Enter to choose. Space pauses the highlight, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses.']],
     ['The flat board', ['The flat board is classic four in a row with seven columns: a gentle start. Lines run across, up or diagonally.', 'Your counters are dark ink; the rival\'s are red. Stones are square and paler.']],

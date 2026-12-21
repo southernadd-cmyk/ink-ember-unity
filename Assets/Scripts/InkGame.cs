@@ -233,7 +233,7 @@ namespace InkEmber
             if (first == Side.Rival && !friend) StartCoroutine(RivalMove());
         }
 
-        // A puzzle by id ("p1"…): its position, plain counters only, the Chef replying.
+        // A puzzle by id ("p1"…): its position, plain counters only, the Monk replying.
         public void StartPuzzle(string id)
         {
             Puzzle p = InkPuzzles.ById(id);
@@ -247,7 +247,7 @@ namespace InkEmber
             puzzle = p; puzzleLeft = p.Moves;
             view.Show(match, true);
             paused = false;
-            message = p.Title + ". Make a line in " + (p.Moves == 1 ? "one move." : p.Moves + " moves, whatever the Chef plays.") + TurnWords() + " " + ChooseWords();
+            message = p.Title + ". Make a line in " + (p.Moves == 1 ? "one move." : p.Moves + " moves, whatever the Monk plays.") + TurnWords() + " " + ChooseWords();
             Publish();
         }
 
