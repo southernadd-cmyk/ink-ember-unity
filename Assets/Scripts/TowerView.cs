@@ -980,9 +980,9 @@ namespace InkEmber
             Vector3 eye = root.InverseTransformPoint(cam.transform.position);
             float nz = eye.z < 0f ? -ez : ez, nx = eye.x < 0f ? -ex : ex;
             for (int x = 0; x < width; x++)
-                Label(new Vector3((x - (width - 1) / 2f) * Spot, 0f, nz + Mathf.Sign(nz) * 0.62f), (x + 1).ToString(), 0.9f, true);
+                Label(new Vector3((x - (width - 1) / 2f) * Spot, 0f, nz + Mathf.Sign(nz) * 0.75f), (x + 1).ToString(), 0.8f, true);
             for (int y = 0; y < depth; y++)
-                Label(new Vector3(nx + Mathf.Sign(nx) * 0.62f, 0f, (y - (depth - 1) / 2f) * Spot), ((char)('A' + y)).ToString(), 0.9f, true);
+                Label(new Vector3(nx + Mathf.Sign(nx) * 0.75f, 0f, (y - (depth - 1) / 2f) * Spot), ((char)('A' + y)).ToString(), 0.8f, true);
             // Floor numbers beside the corner post furthest left on screen, set out from it.
             Vector3 best = Vector3.zero; float left = float.MaxValue;
             foreach (Vector3 corner in new[] { new Vector3(-ex, 0, -ez), new Vector3(ex, 0, -ez), new Vector3(-ex, 0, ez), new Vector3(ex, 0, ez) })
@@ -990,7 +990,7 @@ namespace InkEmber
                 Vector3 sp = cam.WorldToScreenPoint(root.TransformPoint(corner));
                 if (sp.x < left) { left = sp.x; best = corner; }
             }
-            Vector3 outward = new Vector3(Mathf.Sign(best.x), 0f, Mathf.Sign(best.z)) * 0.8f;
+            Vector3 outward = new Vector3(Mathf.Sign(best.x), 0f, Mathf.Sign(best.z)) * 0.3f;
             for (int z = 0; z < height; z++) Label(best + outward + Vector3.up * (z * Layer + Layer / 2f), "Floor " + (z + 1), 0.72f, true, true);
             HighlightTag();
         }
@@ -1047,9 +1047,11 @@ namespace InkEmber
             {
                 if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
                 Vector2 m = labelStyle.CalcSize(new GUIContent(text));
-                float padX = labelStyle.fontSize * 0.32f, padY = labelStyle.fontSize * 0.06f;
-                float w = Mathf.Max(m.x + padX * 2f, m.y * 1.05f), h = m.y + padY * 2f;
+                // Sized from the font size, not CalcSize's height: Kalam's tall line box made square tags.
+                float h = labelStyle.fontSize * 1.3f;
+                float w = Mathf.Max(m.x + labelStyle.fontSize * 0.5f, h);
                 float x0 = rightAlign ? sp.x - w : sp.x - w / 2f;
+                x0 = Mathf.Clamp(x0, 4f, Screen.width - w - 4f);   // never off the edge of the screen
                 var box = new Rect(x0, Screen.height - sp.y - h / 2f, w, h);
                 Color was = GUI.color;
                 GUI.color = new Color(Ink.r, Ink.g, Ink.b, 0.7f);

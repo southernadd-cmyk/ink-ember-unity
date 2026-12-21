@@ -189,7 +189,8 @@ html.hc #score::before { background: #fff; }
   /* Under the banner, narrow enough to clear the seals, two lines at most: the full words are spoken,
      and a long read-out opens on the paper card. */
   #app.board #status { top: calc(2.4vh + clamp(1.8rem, 5.8vh, 3.4rem) * 1.9); bottom: auto; width: min(40em, 46vw); font-size: .95rem; line-height: 1.35; color: #2b261e;
-    text-align: left; padding: .3em .8em .35em; box-sizing: border-box; background: rgba(246,239,221,.86); border-left: 4px solid #c0442c; border-radius: 0 3px 3px 0;
+    /* The bottom spacing is a border, not padding: a clamped third line would show through padding. */
+    text-align: left; padding: .3em .8em 0; border-bottom: .35em solid rgba(246,239,221,.86); box-sizing: border-box; background: rgba(246,239,221,.86); border-left: 4px solid #c0442c; border-radius: 0 3px 3px 0;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   #app.board #readout:not([hidden]) { display: block; position: absolute; z-index: 3; left: 3vw; top: 22vh; width: min(32em, 46vw); max-height: 52vh; overflow: auto;
     padding: 1em 1.3em; white-space: pre-line; font-size: .95rem; line-height: 1.45; color: var(--sumi);
