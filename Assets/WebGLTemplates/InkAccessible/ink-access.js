@@ -68,12 +68,13 @@
     isHidden: () => document.hidden,
   });
 
-  let scanSpots = [];
+  let scanSpots = [], scanMark = '';
   function drawHighlight(s) {
     for (const el of document.querySelectorAll('.scan-hi, .scan-paused')) el.classList.remove('scan-hi', 'scan-paused');
     const item = s.items[s.index];
     if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); }
     scanSpots = item && item.spots ? item.spots : [];
+    scanMark = item && item.mark ? item.mark : '';
     sendHighlight();
     $('scan-status').textContent = item ? item.label
       : s.parked ? 'Parked. Press Enter to start scanning.'
@@ -89,7 +90,8 @@
   let lastSentHighlight = null;
   function sendHighlight() {
     const colour = getComputedStyle(document.documentElement).getPropertyValue('--highlight').trim() || '#c8402f';
-    const msg = (scanSpots.length ? scanSpots.join(',') : '-1') + '|' + colour;
+    // "spots|colour|label": Unity lights the spots and floats the label over them ("ROW B", "B3").
+    const msg = (scanSpots.length ? scanSpots.join(',') : '-1') + '|' + colour + '|' + scanMark;
     if (msg !== lastSentHighlight) { lastSentHighlight = msg; send('HighlightColumn', msg); }
   }
 
@@ -112,91 +114,70 @@
     if (!s) return;
     const before = game;
     game = s;
-    buildSpots();
     if (!active) return;                 // Unity's fresh board on load, before the player starts
     if (s.ended) { active = false; store.remove('match'); send('SetPaused', '0'); showOver(); return; }
     const save = W.toSave(s);                        // offered only at the start of your turn
     if (save) store.write('match', save);
-    if (!s.playerTurn) { armed = 'plain'; pickRow = -1; }
+    if (!s.playerTurn) armed = 'plain';
     $('status').textContent = s.message;
     if (waiting) { waiting = false; armed = 'plain'; showPlay({ say: s.message }); return; }   // a new or restored game opens the board
-    if (!current || !['play', 'chips', 'target', 'line'].includes(current.id)) return;   // in the menu: the status line keeps up quietly
+    if (!current || !['play', 'row', 'chips', 'target', 'line'].includes(current.id)) return;   // in the menu: the status line keeps up quietly
     const firstOfTurn = s.playerTurn && (!before || !before.playerTurn || (s.choices.length > 0) !== (before.choices.length > 0));
     if (firstOfTurn) showPlay({ say: s.message });
     else showPlay({ redraw: true, say: s.message });
   };
   let waiting = false;     // a new or restored game was asked for; its first state opens the board
 
-  // ── The spot choices under the board ──────────────────────
-  // The flat board: one button per column. A tower: a grid of spots, row A (the front) at the bottom.
-  // Switch scanning on a tower goes row then spot: first the rows, then the spots in the chosen row.
-  let spots = [], rowItems = [], spotShape = '', pickRow = -1;
+  // ── Choosing where to play ──────────────────────────────
+  // As in the other switch games' grid pickers: the choices list offers rows, a row offers its spots,
+  // and each choice lights its place on the board with a floating label. The flat board offers its
+  // seven columns directly.
   const letter = y => String.fromCharCode(65 + y);
   const tower = () => !!game && W.isTower(game);
-  function buildSpots() {
-    const sh = game ? W.shape(game) : { spots: W.COLS, rows: W.ROWS, width: W.COLS, depth: 1 };
-    const key = sh.width + 'x' + sh.depth;
-    if (key === spotShape) return;
-    spotShape = key; pickRow = -1; spots = []; rowItems = [];
-    const box = $('columns'), rows = [];
-    box.classList.toggle('tower', sh.depth > 1);
-    box.style.setProperty('--width', sh.width);
-    $('stage').style.setProperty('--controls', (sh.depth > 1 ? sh.depth * 50 + 8 : 74) + 'px');
-    box.setAttribute('aria-label', sh.depth > 1 ? 'Choose a spot' : 'Choose a column');
-    for (let y = 0; y < sh.depth; y++) {
-      const row = document.createElement('div');
-      row.className = 'spot-row';
-      if (sh.depth > 1) { row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Row ' + letter(y)); }
-      const inRow = [];
-      for (let x = 0; x < sh.width; x++) {
-        const c = y * sh.width + x;
-        const b = document.createElement('button');
-        b.type = 'button'; b.className = 'col'; b.textContent = sh.depth > 1 ? letter(y) + (x + 1) : c + 1;
-        b.addEventListener('click', () => { if (!b.disabled) { scanner.stop(); play(c); } });
-        row.appendChild(b);
-        spots[c] = { el: b, item: { id: 'c' + c, col: c, spots: [c], label: sh.depth > 1 ? letter(y) + (x + 1) : 'Column ' + (c + 1), el: b, activate: () => play(c) } };
-        inRow.push(c);
-      }
-      rows.push(row);
-      rowItems[y] = { id: 'row' + y, spots: inRow, label: 'Row ' + letter(y), el: row, activate: () => openRow(y) };
-    }
-    box.replaceChildren(...rows.reverse());
-  }
-  function openRow(y) {
-    pickRow = y;
-    const first = rowItems[y].spots.find(c => !spots[c].el.disabled);
-    showPlay({ redraw: true, focusId: first !== undefined ? 'c' + first : null, say: 'Row ' + letter(y) });
-  }
-  // What the scanner steps through on the board, before the choices beside it.
-  function boardItems() {
-    const item = sp => ({ ...sp.item, disabled: sp.el.disabled });
-    if (!tower()) return spots.map(item);
-    if (pickRow >= 0) return rowItems[pickRow].spots.map(c => item(spots[c]));
-    return rowItems.map(r => ({ ...r, disabled: r.spots.every(c => spots[c].el.disabled) }));
-  }
   const yourTurn = () => active && !paused && !!game && game.playerTurn && !game.ended;
-  // What the spot buttons play: 'plain', a chip id, or 'seal'.
+  // What a spot choice plays: 'plain', a chip id, or 'seal'.
   let armed = 'plain';
   const kindName = k => k === 'seal' ? 'Seal' : (W.chipById(k) || { name: k }).name;
-  function drawColumns() {
-    const open = game ? W.columnsFor(game, armed) : [];
-    spots.forEach((sp, c) => {
-      sp.el.disabled = !yourTurn() || game.choices.length > 0 || !open[c];
-      let label = game ? W.columnLabel(game, c) : 'Column ' + (c + 1);
-      if (armed !== 'plain' && game) {
-        const where = W.spotWord(game, c);
-        label = open[c] ? (armed === 'seal' ? 'Seal ' + where : kindName(armed) + ' in ' + where) : W.spotName(game, c) + ', not for ' + kindName(armed);
-      }
-      sp.el.setAttribute('aria-label', label);
-      sp.item.label = label;
+  const openSpots = () => game && yourTurn() && !game.choices.length ? W.columnsFor(game, armed) : [];
+  function spotLabel(c) {
+    if (armed === 'plain') return W.columnLabel(game, c);
+    const open = openSpots();
+    return open[c] ? (armed === 'seal' ? 'Seal ' : kindName(armed) + ' in ') + W.spotWord(game, c) : W.spotName(game, c) + ', not for ' + kindName(armed);
+  }
+  function spotChoice(c) {
+    return { id: 'c' + c, label: spotLabel(c), spots: [c], mark: tower() ? W.spotCode(game, c) : 'COLUMN ' + (c + 1), disabled: !openSpots()[c], act: () => play(c) };
+  }
+  // The first level: rows of a tower, or the flat board's columns.
+  function placeChoices() {
+    if (!game) return [];
+    if (!tower()) return [...Array(game.columns).keys()].map(spotChoice);
+    const open = openSpots(), rows = [];
+    for (let y = 0; y < game.depth; y++) {
+      const inRow = [...Array(game.width).keys()].map(x => y * game.width + x);
+      const n = inRow.filter(c => open[c]).length;
+      rows.push({ id: 'row' + y, label: 'Row ' + letter(y) + (n === game.width ? '' : n ? ' (' + n + ' open)' : ' (none open)'),
+        spots: inRow, mark: 'ROW ' + letter(y), disabled: !n, act: () => showRow(y) });
+    }
+    return rows;
+  }
+  // The second level: the spots in one row, front row A.
+  function showRow(y, keepId = null) {
+    const choices = [...Array(game.width).keys()].map(x => spotChoice(y * game.width + x));
+    choices.push({ id: 'rows', label: 'Back to rows', act: () => showPlay({ keepId: 'row' + y, say: 'Rows.' }) });
+    const first = choices.find(c => !c.disabled);
+    show({
+      id: 'row', board: true, title: 'Row ' + letter(y), say: 'Row ' + letter(y) + '.', keepId: keepId || (first ? first.id : null),
+      paragraphs: ['Row ' + letter(y) + ', counting from the front. Choose a spot: your ' + (armed === 'plain' ? 'counter' : kindName(armed)) + ' falls to the lowest empty tray.', { text: W.kitWords(game), className: 'note' }],
+      choices,
     });
   }
+
   function play(c) {
     if (!yourTurn() || game.choices.length) return;
     const moves = W.movesFor(game, armed, c);
     if (!moves.length) return;
     if (moves.length > 1) { showTarget(c, moves); return; }     // a Chilli that can lock more than one neighbour
-    armed = 'plain'; pickRow = -1;
+    armed = 'plain';
     send('PlayMove', moves[0]);
   }
 
@@ -206,7 +187,7 @@
   function show(spec) {
     const fresh = !spec.redraw;
     current = spec;
-    $('columns').hidden = !spec.board;
+    $('columns').hidden = true;
     $('score').hidden = !spec.board;
     if (spec.board && game) $('score').textContent = 'Lines: you ' + game.playerScore + ' · rival ' + game.rivalScore + ' · first to ' + game.target;
     $('screen-title').textContent = spec.title;
@@ -221,13 +202,12 @@
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'btn'; b.textContent = c.label; b.disabled = !!c.disabled;
       b.addEventListener('click', () => { scanner.stop(); c.act(); });
-      return { id: c.id, label: c.label, speak: c.speak, el: b, disabled: !!c.disabled, activate: () => c.act() };
+      return { id: c.id, label: c.label, speak: c.speak, spots: c.spots, mark: c.mark, el: b, disabled: !!c.disabled, activate: () => c.act() };
     });
     box.replaceChildren(...side.map(i => i.el));
     box.classList.toggle('many', side.length > 7);
     box.style.gridTemplateRows = side.length > 7 ? 'repeat(' + Math.ceil(side.length / 2) + ', auto)' : '';
-    if (spec.board) drawColumns();
-    const items = (spec.board ? boardItems() : []).concat(side);
+    const items = side;
     if (spec.status !== undefined) $('status').textContent = spec.status;
     if (fresh) {
       if (document.activeElement !== $('screen-title')) $('screen-title').focus({ preventScroll: true });
@@ -280,25 +260,24 @@
     });
   }
   function startGame(id, board = lastBoard) {
-    lastRival = id; lastBoard = board; active = true; paused = false; waiting = true; armed = 'plain'; pickRow = -1;
+    lastRival = id; lastBoard = board; active = true; paused = false; waiting = true; armed = 'plain';
     send('ResetGame', id + '|' + board);
   }
   function continueGame() {
     const saved = savedMatch();
     if (!saved) { showMain(); return; }
-    active = true; paused = false; waiting = true; armed = 'plain'; pickRow = -1;
+    active = true; paused = false; waiting = true; armed = 'plain';
     lastRival = saved.save.split('~')[0];
     send('LoadState', saved.save);
   }
 
-  function showPlay({ say = null, redraw = false, focusId = null } = {}) {
+  function showPlay({ say = null, redraw = false, focusId = null, keepId = null } = {}) {
     const mine = yourTurn();
     if (mine && game.choices.length) { showLine(say); return; }
     const rival = game ? game.rivalName : 'The rival';
-    const choices = [];
+    const choices = mine ? placeChoices() : [];
     const kinds = mine ? W.moveKinds(game) : new Set();
-    if (mine && tower() && pickRow >= 0) choices.push({ id: 'rows', label: 'Other rows', act: () => { const y = pickRow; pickRow = -1; showPlay({ redraw: true, focusId: 'row' + y, say: 'Rows.' }); } });
-    if (mine && armed !== 'plain') choices.push({ id: 'cancel', label: 'Cancel ' + kindName(armed), act: () => { armed = 'plain'; pickRow = -1; showPlay({ redraw: true, say: 'Plain counter.' }); } });
+    if (mine && armed !== 'plain') choices.push({ id: 'cancel', label: 'Cancel ' + kindName(armed), act: () => { armed = 'plain'; showPlay({ redraw: true, say: 'Plain counter.' }); } });
     else if (mine && [...kinds].some(k => k !== 'plain')) choices.push({ id: 'chips', label: 'Use a chip or seal', act: () => showChips() });
     if (mine) choices.push({ id: 'hints', label: 'Lines to watch', act: readHints });
     if (tower()) choices.push({ id: 'view', label: 'Turn the tower', act: () => showView() });
@@ -320,7 +299,7 @@
     }
     if (game) paras.push({ text: W.kitWords(game), className: 'note' });
     show({
-      id: 'play', board: true, redraw, say, focusId,
+      id: 'play', board: true, redraw, say, focusId, keepId,
       title: game && game.ended ? 'Match over' : !mine ? rival + '\'s turn' : armed === 'plain' ? 'Your turn' : 'Your turn: ' + kindName(armed),
       paragraphs: paras, choices,
     });
@@ -339,11 +318,11 @@
     choices.push({ id: 'back', label: 'Back', act: () => showPlay() });
     show({ id: 'chips', title: 'Chips and seals', board: false, say: 'Chips and seals.', paragraphs: [W.kitWords(game)].concat(game.kitIds.map(id => W.chipById(id)).filter(Boolean).map(c => c.name + ': ' + c.summary)), choices });
   }
-  function arm(kind) { armed = kind; pickRow = -1; showPlay({ say: 'Choose a ' + W.chooseWord(game) + ' for ' + (kind === 'seal' ? 'the seal' : 'your ' + kindName(kind)) + '.' }); }
+  function arm(kind) { armed = kind; showPlay({ say: 'Choose a ' + W.chooseWord(game) + ' for ' + (kind === 'seal' ? 'the seal' : 'your ' + kindName(kind)) + '.' }); }
 
   // A Chilli next to more than one open spot: which one to lock.
   function showTarget(c, moves) {
-    const choices = moves.map(m => ({ id: 't' + W.targetOf(m), label: 'Lock ' + W.spotWord(game, W.targetOf(m)), act: () => { armed = 'plain'; pickRow = -1; send('PlayMove', m); } }));
+    const choices = moves.map(m => ({ id: 't' + W.targetOf(m), label: 'Lock ' + W.spotWord(game, W.targetOf(m)), act: () => { armed = 'plain'; send('PlayMove', m); } }));
     choices.push({ id: 'back', label: 'Back', act: () => showPlay() });
     const what = W.chooseWord(game);
     show({ id: 'target', title: 'Chilli in ' + W.spotWord(game, c), board: false, say: 'Which ' + what + ' should the Chilli lock?', paragraphs: ['Which ' + what + ' should the Chilli lock for ' + game.rivalName + '\'s next turn?'], choices });
@@ -494,7 +473,7 @@
   const HOW = [
     ['The aim', ['Drop counters into the steamer tower. Each spot is a stack of trays: your counter falls to the lowest empty tray.', 'Make four of your counters in a line to score. Lines run across a tray, up a stack, or diagonally through the tower from tray to tray. First to the target wins: two lines, or three on the big tower.']],
     ['Stone', ['A scoring four turns to stone. Stones stay in the tower, but they can\'t be part of another line, so they block lines through them.', 'If the tower fills up, whoever has more lines wins. Equal lines is a draw.']],
-    ['Naming spots', ['Spots are named like a map: a letter for the row, A at the front, and a number from the left. So B3 is the second row back, third from the left.', 'To choose a spot with switches, first choose its row, then the spot. Other rows takes you back to the rows.']],
+    ['Naming spots', ['Spots are named like a map: a letter for the row, A at the front, and a number from the left. So B3 is the second row back, third from the left.', 'To play, choose a row, then a spot in that row. Each choice lights up on the tower. Back to rows takes you back.']],
     ['Seeing the tower', ['Turn the tower turns it a quarter at a time, or lays the trays out side by side.', 'Describe board reads the tower tray by tray. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
     ['Chips and seals', ['Some counters are chips with a one-off effect: Chilli and Spark lock a spot, Gong forces the next move, Steamer turns into yours a turn later, and Ember brings one of your stones back to life.', 'Choose Use a chip or seal, pick one, then pick its spot. A seal locks a spot that holds one of your stones, and uses your turn.']],
     ['Your switches', ['One switch: the highlight moves by itself. Press Enter to choose. Space pauses the highlight, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses.']],
@@ -533,15 +512,12 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) speech.cancel(); else hub.request(); scanner.visibility(); });
   // Tab users: the scan highlight follows keyboard focus, so Enter chooses the button they're on.
   document.addEventListener('focusin', e => {
-    if (!current || !e.target.matches || !e.target.matches('.btn:focus-visible, .col:focus-visible')) return;
-    const col = spots.findIndex(sp => sp && sp.el === e.target);
-    if (col >= 0) { scanner.focusItem('c' + col); return; }
+    if (!current || !e.target.matches || !e.target.matches('.btn:focus-visible')) return;
     const i = [...$('choices').children].indexOf(e.target);
     if (i >= 0) scanner.focusItem(current.choices[i].id);
   });
 
   hub.start();
-  buildSpots();
   applyDisplay();
   showMain();
 })();

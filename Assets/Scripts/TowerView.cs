@@ -111,8 +111,10 @@ namespace InkEmber
         }
 
         // Spots to mark for the page's scanner (empty for none), in the hub's highlight colour.
-        public void Highlight(List<int> spots, Color colour)
+        string highlightLabel = "";
+        public void Highlight(List<int> spots, Color colour, string label = "")
         {
+            highlightLabel = label ?? "";
             highlight.Clear();
             foreach (int s in spots) if (s >= 0 && s < width * depth) highlight.Add(s);
             highlightColour = colour;
@@ -700,6 +702,7 @@ namespace InkEmber
             if (flat)
             {
                 for (int x = 0; x < width; x++) Label(new Vector3((x - (width - 1) / 2f) * Spot, -0.45f, -0.6f), (x + 1).ToString());
+                HighlightTag();
                 return;
             }
             if (mode == Mode.Trays)
@@ -711,6 +714,7 @@ namespace InkEmber
                     for (int x = 0; x < width; x++) Label(c + new Vector3((x - (width - 1) / 2f) * Spot, 0f, -ez - 0.35f), (x + 1).ToString(), 0.75f);
                     for (int y = 0; y < depth; y++) Label(c + new Vector3(-ex - 0.35f, 0f, (y - (depth - 1) / 2f) * Spot), ((char)('A' + y)).ToString(), 0.75f);
                 }
+                HighlightTag();
                 return;
             }
             // Numbers on the front and back edges, letters on both sides, so they read from any turn.
@@ -735,6 +739,46 @@ namespace InkEmber
             }
             Vector3 outward = new Vector3(Mathf.Sign(best.x), 0f, Mathf.Sign(best.z)) * 0.55f;
             for (int z = 0; z < height; z++) Label(best + outward + Vector3.up * (z * Layer + Layer / 2f), "Tray " + (z + 1), 0.7f);
+            HighlightTag();
+        }
+
+        // The name of what the scanner is on ("ROW B", "B3"), in a tag over it, in the highlight colour.
+        Texture2D white;
+        void HighlightTag()
+        {
+            if (highlight.Count == 0 || highlightLabel.Length == 0) return;
+            int spots = width * depth;
+            Vector3 sum = Vector3.zero;
+            foreach (int spot in highlight)
+            {
+                if (flat) sum += new Vector3((spot - (width - 1) / 2f) * Spot, height * Spot + 1.1f, 0f);
+                else if (mode == Mode.Trays)
+                {
+                    int landing = 0;
+                    while (landing < height - 1 && shown[landing * spots + spot].State != CellState.Empty) landing++;
+                    sum += CellPosition(landing * spots + spot) + new Vector3(0f, 0f, 0.9f);
+                }
+                else sum += TowerSpot(spot) + Vector3.up * (height * Layer + 1f);
+            }
+            Vector3 sp = cam.WorldToScreenPoint(root.TransformPoint(sum / highlight.Count));
+            if (sp.z <= 0f) return;
+            if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
+            int before = labelStyle.fontSize;
+            labelStyle.fontSize = Mathf.RoundToInt(before * 1.25f);
+            Vector2 size = labelStyle.CalcSize(new GUIContent(highlightLabel));
+            float pad = labelStyle.fontSize * 0.45f;
+            var r = new Rect(sp.x - size.x / 2f - pad, Screen.height - sp.y - size.y / 2f - pad * 0.4f, size.x + pad * 2f, size.y + pad * 0.8f);
+            r.x = Mathf.Clamp(r.x, 4f, Screen.width - r.width - 4f);
+            r.y = Mathf.Clamp(r.y, 4f, Screen.height - r.height - 4f);
+            Color was = GUI.color;
+            GUI.color = Ink;
+            GUI.DrawTexture(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), white);
+            GUI.color = new Color(highlightColour.r, highlightColour.g, highlightColour.b, 1f);
+            GUI.DrawTexture(r, white);
+            GUI.color = was;
+            labelStyle.normal.textColor = Ink;
+            GUI.Label(r, highlightLabel, labelStyle);
+            labelStyle.fontSize = before;
         }
 
         void Label(Vector3 world, string text, float size = 1f)

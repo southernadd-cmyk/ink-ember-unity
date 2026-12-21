@@ -130,12 +130,11 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
   assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'chef|flat']);
   assert.equal(q('screen-title').textContent, 'Your turn');
   assert.equal(JSON.parse(w.localStorage.getItem('ink-ember-match')).save.split('~')[0], 'chef', 'saved at the start of your turn');
-  assert.equal(q('columns').hidden, false);
-  assert.equal([...q('columns').querySelectorAll('.col')][3].getAttribute('aria-label'), 'Column 4, lands in row 1');
-  [...q('columns').querySelectorAll('.col')][3].click();
+  assert.equal(q('columns').hidden, true, 'no grid of buttons: the columns are choices beside the board');
+  choice('Column 4, lands in row 1').click();
   assert.deepEqual(calls[calls.length - 1], ['PlayMove', 'drop|plain|3|-1']);
   assert.equal(q('screen-title').textContent, 'The Regular\'s turn');
-  assert.ok([...q('columns').querySelectorAll('.col')][0].disabled, 'columns are off during the rival\'s turn');
+  assert.ok(![...q('choices').children].some(b => b.textContent.startsWith('Column')), 'no columns during the rival\'s turn');
   assert.ok(JSON.parse(w.localStorage.getItem('ink-ember-match')).save, 'the rival\'s turn doesn\'t overwrite the save');
   d.window.close();
 });
@@ -150,13 +149,14 @@ test('chips: choose one, see only its columns, cancel or play it', () => {
   assert.ok(choice('Ember (not this turn)').disabled);
   choice('Gong').click();
   assert.equal(q('screen-title').textContent, 'Your turn: Gong');
-  const cols = [...q('columns').querySelectorAll('.col')];
+  const cols = [...q('choices').children].slice(0, 7);
   assert.deepEqual(cols.map(b => b.disabled), [true, true, false, true, true, true, true]);
-  assert.equal(cols[2].getAttribute('aria-label'), 'Gong in column 3');
+  assert.equal(cols[2].textContent, 'Gong in column 3');
+  assert.equal(cols[0].textContent, 'Column 1, not for Gong');
   choice('Cancel Gong').click();
   assert.equal(q('screen-title').textContent, 'Your turn');
   choice('Use a chip or seal').click(); choice('Chilli').click();
-  [...q('columns').querySelectorAll('.col')][3].click();
+  [...q('choices').children][3].click();
   assert.equal(q('screen-title').textContent, 'Chilli in column 4');
   choice('Lock column 5').click();
   assert.deepEqual(calls[calls.length - 1], ['PlayMove', 'drop|chilli|3|4']);
@@ -169,7 +169,7 @@ test('five in a row: you choose which four turn to stone', () => {
   choice('New game').click(); choice('The Regular').click(); choice('The flat board').click();
   push(state({ save: '', moves: ['choose|0', 'choose|1'], choices: ['across row 1, columns 1 to 4', 'across row 1, columns 2 to 5'], message: 'You have a line of 5. Choose which four turn to stone.' }));
   assert.equal(q('screen-title').textContent, 'Choose your line');
-  assert.ok([...[...q('columns').querySelectorAll('.col')]].every(b => b.disabled), 'no drops while choosing');
+  assert.ok(![...q('choices').children].some(b => b.textContent.startsWith('Column')), 'no drops while choosing');
   choice('Stone across row 1, columns 2 to 5').click();
   assert.deepEqual(calls[calls.length - 1], ['PlayMove', 'choose|1']);
   d.window.close();
@@ -250,10 +250,8 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
   choice('The steamer tower').click();
   assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'regular|tower4']);
   assert.equal(q('screen-title').textContent, 'Your turn');
-  const rows = [...q('columns').querySelectorAll('.spot-row')];
-  assert.equal(rows.length, 4);
-  assert.equal(rows[3].getAttribute('aria-label'), 'Row A', 'row A, the front, is at the bottom');
-  assert.equal(rows[3].querySelectorAll('.col')[1].getAttribute('aria-label'), 'A2, lands on tray 1');
+  // As in the other switch games' grid pickers: rows first, beside the board.
+  assert.deepEqual([...q('choices').children].slice(0, 4).map(b => b.textContent), ['Row A', 'Row B', 'Row C', 'Row D']);
   assert.ok(choice('Turn the tower') && choice('Lines to watch'));
 
   const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -263,17 +261,18 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
     w.document.dispatchEvent(new w.KeyboardEvent('keyup', { code, bubbles: true }));
     await pause(70);                                        // the scanner ignores presses closer than 50 ms
   };
-  const lastHighlight = () => calls.filter(c => c[0] === 'HighlightColumn').pop()[1].split('|')[0];
+  const lastHighlight = () => calls.filter(c => c[0] === 'HighlightColumn').pop()[1].split('|');
   await press('Space');                                     // the first scan step: row A
-  assert.ok(rows[3].classList.contains('scan-hi'));
-  assert.equal(lastHighlight(), '0,1,2,3', 'Unity marks the whole row');
+  assert.ok(choice('Row A').classList.contains('scan-hi'));
+  assert.deepEqual([lastHighlight()[0], lastHighlight()[2]], ['0,1,2,3', 'ROW A'], 'Unity lights the whole row and labels it');
   await press('Space');                                     // row B
-  assert.equal(lastHighlight(), '4,5,6,7');
+  assert.equal(lastHighlight()[0], '4,5,6,7');
   await press('Enter');                                     // open row B: its spots
-  assert.equal(lastHighlight(), '4', 'B1');
-  assert.ok(choice('Other rows'));
+  assert.equal(q('screen-title').textContent, 'Row B');
+  assert.deepEqual([lastHighlight()[0], lastHighlight()[2]], ['4', 'B1']);
+  assert.ok(choice('B1, lands on tray 1') && choice('Back to rows'));
   await press('Space'); await press('Space');              // B3
-  assert.equal(lastHighlight(), '6');
+  assert.equal(lastHighlight()[0], '6');
   await press('Enter');
   assert.deepEqual(calls.filter(c => c[0] === 'PlayMove').pop(), ['PlayMove', 'drop|plain|6|-1']);
   d.window.close();

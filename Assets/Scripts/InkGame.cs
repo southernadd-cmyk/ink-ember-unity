@@ -182,7 +182,8 @@ namespace InkEmber
         // The page's pause menu: "1" holds the rival's move until "0".
         public void SetPaused(string value) { paused = value == "1"; }
 
-        // The page's scan highlight, drawn on the board: "spot,spot,…|#rrggbb", or "-1" for none.
+        // The page's scan highlight, drawn on the board: "spot,spot,…|#rrggbb|label", or "-1" for none.
+        // The label ("ROW B", "B3") floats over the highlighted spots.
         public void HighlightColumn(string value)
         {
             string[] parts = (value ?? "").Split('|');
@@ -194,7 +195,7 @@ namespace InkEmber
             }
             Color colour = new Color(1f, 0.82f, 0.25f), parsed;
             if (parts.Length > 1 && ColorUtility.TryParseHtmlString(parts[1], out parsed)) colour = parsed;
-            view.Highlight(spots, colour);
+            view.Highlight(spots, colour, parts.Length > 2 ? parts[2] : "");
         }
 
         // "left" or "right": turn the tower a quarter.
