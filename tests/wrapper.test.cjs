@@ -302,7 +302,7 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
   d.window.close();
 });
 
-test('turning the tower and laying out the trays', () => {
+test('turning the tower, on the board', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
   choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click();
@@ -310,8 +310,8 @@ test('turning the tower and laying out the trays', () => {
   assert.equal(q('screen-title').textContent, 'Turn the tower');
   choice('Turn left').click();
   assert.deepEqual(calls[calls.length - 1], ['TurnView', 'left']);
-  choice('Trays side by side').click();
-  assert.deepEqual(calls[calls.length - 1], ['SetView', 'trays']);
+  assert.ok(q('app').classList.contains('board'), 'the tower stays in view');
+  assert.equal(choice('Trays side by side'), undefined);
   d.window.close();
 });
 

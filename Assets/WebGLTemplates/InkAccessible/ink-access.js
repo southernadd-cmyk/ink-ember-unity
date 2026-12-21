@@ -121,6 +121,7 @@
     if (save) store.write('match', save);
     if (!s.playerTurn) armed = 'plain';
     $('status').textContent = s.message;
+    if (current && current.board) { drawHud(); drawTrays(); }   // the seals and tray maps keep up on any board screen
     if (waiting) { waiting = false; armed = 'plain'; showPlay({ say: s.message }); return; }   // a new or restored game opens the board
     if (!current || !['play', 'row', 'target', 'line'].includes(current.id)) return;   // in the menu: the status line keeps up quietly
     const firstOfTurn = s.playerTurn && (!before || !before.playerTurn || (s.choices.length > 0) !== (before.choices.length > 0));
@@ -456,17 +457,17 @@
   }
   function readHints() { if (game) readOut(W.hintWords(game)); }
 
-  // Turning the tower, or laying its trays out side by side.
+  // Turning the tower, on the board: the tower stays in view and the tray maps stay beside it.
+  // (Unity can still lay the trays out side by side, but the tray maps now show that all the time.)
   function showView(keepId = null, said = null) {
-    const trays = game && game.view === 'trays';
-    const again = (id, msg) => setTimeout(() => showView(id, msg), 60);   // after Unity reports the new view
+    if (game && game.view === 'trays') send('SetView', 'tower');
+    const again = (id, msg) => setTimeout(() => showView(id, msg), 60);   // after Unity reports the turn
     show({
-      id: 'view', title: 'Turn the tower', keepId, redraw: !!keepId, focusId: keepId, say: said || (keepId ? null : 'Turn the tower.'),
-      paragraphs: [trays ? 'The trays are laid out side by side, seen from above: tray 1 first, row A at the bottom of each.' : 'Turn the tower a quarter at a time to see behind it, or lay the trays out side by side.'],
+      id: 'view', board: true, title: 'Turn the tower', keepId, redraw: !!keepId, focusId: keepId, say: said || (keepId ? null : 'Turn the tower.'),
+      paragraphs: ['Turn the tower a quarter at a time to see behind it. The tray maps always keep row A at the front.'],
       choices: [
-        { id: 'left', label: 'Turn left', disabled: trays, act: () => { send('TurnView', 'left'); again('left', 'Turned left.'); } },
-        { id: 'right', label: 'Turn right', disabled: trays, act: () => { send('TurnView', 'right'); again('right', 'Turned right.'); } },
-        { id: 'layout', label: trays ? 'Show the tower' : 'Trays side by side', act: () => { send('SetView', trays ? 'tower' : 'trays'); again('layout', trays ? 'The tower.' : 'Trays side by side.'); } },
+        { id: 'left', label: 'Turn left', big: '←', sub: 'turn left', act: () => { send('TurnView', 'left'); again('left', 'Turned left.'); } },
+        { id: 'right', label: 'Turn right', big: '→', sub: 'turn right', act: () => { send('TurnView', 'right'); again('right', 'Turned right.'); } },
         { id: 'back', label: 'Back to the game', act: () => showPlay({ say: 'Back to the game.' }) },
       ],
     });
@@ -578,7 +579,7 @@
     ['The aim', ['Drop counters into the steamer tower. Each spot is a stack of trays: your counter falls to the lowest empty tray.', 'Make four of your counters in a line to score. Lines run across a tray, up a stack, or diagonally through the tower from tray to tray. First to the target wins: two lines, or three on the big tower.']],
     ['Stone', ['A scoring four turns to stone. Stones stay in the tower, but they can\'t be part of another line, so they block lines through them.', 'If the tower fills up, whoever has more lines wins. Equal lines is a draw.']],
     ['Naming spots', ['Spots are named like a map: a letter for the row, A at the front, and a number from the left. So B3 is the second row back, third from the left.', 'To play, choose a row, then a spot in that row. Each choice lights up on the tower. Back to rows takes you back.']],
-    ['Seeing the tower', ['Beside the tower, Tray by tray shows each tray as a map, lowest at the bottom left, always with row A at the front: the spot you are choosing is ringed in every tray, with a solid ring on the tray it lands on. Turn the tower turns the tower a quarter at a time, or lays the trays out side by side.', 'Describe board reads the tower tray by tray. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
+    ['Seeing the tower', ['Beside the tower, Tray by tray shows each tray as a map, lowest at the bottom left, always with row A at the front: the spot you are choosing is ringed in every tray, with a solid ring on the tray it lands on. Turn the tower turns the tower a quarter at a time.', 'Describe board reads the tower tray by tray. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
     ...(CHIPS_IN_PLAY ? [['Chips and seals', ['Some counters are chips with a one-off effect: Chilli and Spark lock a spot, Gong forces the next move, Steamer turns into yours a turn later, and Ember brings one of your stones back to life.', 'Your hand sits beside the board on your turn: Plain, each chip you hold and your seals. Choose one to ready it; the board lights where it can go. Then choose its spot. Choose it again, or Plain, to put it back. A seal locks a spot that holds one of your stones, and uses your turn.']]] : []),
     ['Your switches', ['One switch: the highlight moves by itself. Press Enter to choose. Space pauses the highlight, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses.']],
     ['The flat board', ['The flat board is classic four in a row with seven columns: a gentle start. Lines run across, up or diagonally.', 'Your counters are dark ink; the rival\'s are red. Stones are square and paler.']],
