@@ -83,6 +83,7 @@ html.hc .btn, html.hc .col { background: #000; color: #fff; border-color: #fff; 
 .tile:disabled { opacity: .45; cursor: default; }
 .tile[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); box-shadow: inset 0 0 0 3px var(--vermilion); }
 .tile[aria-pressed="true"] .why { color: var(--paper); }
+.tile[aria-pressed="true"]:hover:not(:disabled) { background: #3a332c; }
 .tile.scan-hi { box-shadow: 0 0 0 3px var(--paper), 0 0 0 8px var(--highlight); }
 .tile[aria-pressed="true"].scan-hi { box-shadow: inset 0 0 0 3px var(--vermilion), 0 0 0 3px var(--paper), 0 0 0 8px var(--highlight); }
 .tile:focus-visible { outline: 3px dashed var(--ink); outline-offset: 3px; }
