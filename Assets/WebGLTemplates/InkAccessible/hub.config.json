@@ -5,7 +5,7 @@
   "description": "Four in a row, in three dimensions, on a garden pagoda. Every four you make turns to stone and scores a line; first to two lines wins.",
   "version": "0.3",
   "launchPath": "./",
-  "image": "cover.svg",
+  "image": "cover.webp",
   "standalone": true,
   "profileSaves": 1,
   "hubs": {
