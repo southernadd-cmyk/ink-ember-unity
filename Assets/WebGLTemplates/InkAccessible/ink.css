@@ -251,7 +251,10 @@ html.hc #score::before { background: #fff; }
   #app.tower-board #trays:not([hidden]) { display: grid; position: absolute; z-index: 2; left: 55vw; right: 4vw; top: 23vh; bottom: 22vh;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 3.2vh 3vw; align-content: center; }
   .tray { display: flex; flex-direction: column; gap: .5vh; min-height: 0; }
-  .tray p { align-self: flex-start; margin: 0; padding: .12em .45em .2em; font-family: var(--display); font-size: clamp(1rem, 3vh, 1.7rem); line-height: 1; color: var(--sumi); background: rgba(246,239,221,.92); border-radius: 2px; }
+  /* Floor headings on a torn paper slip with a tapering brush stroke under the words, like the labels. */
+  .tray p { align-self: flex-start; margin: 0 0 0 -.2em; padding: .16em .75em .34em .6em; font-family: var(--display); font-size: clamp(1rem, 3vh, 1.7rem); line-height: 1; color: var(--sumi); transform: rotate(-1.2deg);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 48' preserveAspectRatio='none'%3E%3Cpath d='M4 8C30 3 80 5 120 3C138 2 152 4 156 9C158 18 155 30 157 38C120 43 70 41 30 44C18 45 8 44 3 40C5 30 2 18 4 8Z' fill='%23f6efdd' fill-opacity='.94'/%3E%3Cpath d='M8 39C40 35 90 36 150 33C120 39 60 42 12 43Z' fill='%2314110d' fill-opacity='.82'/%3E%3Cpath d='M4 9C3 18 5 30 3 40' fill='none' stroke='%2314110d' stroke-opacity='.6' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+  .tray:nth-child(even) p { transform: rotate(.9deg); }
   .map { position: relative; height: min(22vh, 100%); aspect-ratio: var(--w) / var(--d); max-width: 100%; display: grid; grid-template-columns: repeat(var(--w), 1fr); grid-template-rows: repeat(var(--d), 1fr); place-items: center;
     padding: 4%; box-sizing: border-box; background: rgba(246,239,221,.94); border-radius: 3px; box-shadow: 0 0 0 4px var(--sumi), 0 8px 0 4px rgba(20,17,13,.22); }
   .map .kanji { position: absolute; right: 4%; bottom: -12%; font-family: var(--display); font-size: 13vh; line-height: 1; color: rgba(20,17,13,.07); pointer-events: none; }
