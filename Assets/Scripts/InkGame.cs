@@ -247,7 +247,7 @@ namespace InkEmber
             puzzle = p; puzzleLeft = p.Moves;
             view.Show(match, true);
             paused = false;
-            message = p.Title + ". Make a line in " + (p.Moves == 1 ? "one move." : p.Moves + " moves, whatever the Monk plays.") + TurnWords() + " " + ChooseWords();
+            message = p.Title + ". " + (p.Intro != null ? p.Intro + " " : "") + "Make a line in " + (p.Moves == 1 ? "one move." : p.Moves + " moves, whatever the Monk plays.") + TurnWords() + " " + ChooseWords();
             Publish();
         }
 

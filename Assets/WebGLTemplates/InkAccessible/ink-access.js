@@ -14,8 +14,10 @@
   const scan = ScanCore.defaultPrefs();
   const voice = { enabled: true, voiceName: null, voiceIndex: 0, rate: 1, pitch: 1, volume: 1 };
   const display = { contrast: null, text: null, print: false, sound: true };
+  let chipsSeen = false;          // the Your two chips card, shown once before a first match with chips
   (function loadPrefs() {
     const p = store.read('prefs') || {};
+    chipsSeen = p.chipsSeen === true;
     if (p.scan) Object.assign(scan, pick(p.scan, ['mode', 'interval', 'brake', 'parking', 'parkLoops', 'filter', 'wait']));
     if (p.voice) Object.assign(voice, pick(p.voice, ['enabled', 'voiceName', 'voiceIndex', 'rate', 'pitch', 'volume']));
     const d = store.read('display') || {};
@@ -33,7 +35,7 @@
   const record = (key, id) => { const set = store.read(key) || {}; if (set[id]) return false; set[id] = Date.now(); store.write(key, set); return true; };
   const has = (key, id) => !!(store.read(key) || {})[id];
   function pick(obj, keys) { const o = {}; for (const k of keys) if (obj[k] !== undefined) o[k] = obj[k]; return o; }
-  function savePrefs() { store.write('prefs', { scan, voice }); }
+  function savePrefs() { store.write('prefs', { scan, voice, chipsSeen }); }
   const savedMatch = () => { const m = store.read('match'); return W.validSave(m) ? m : null; };
 
   // ── Display: the hub's settings are the starting point; a choice made here wins ──
@@ -197,7 +199,7 @@
     const tile = (kind, name, count, summary) => {
       const usable = kinds.has(kind), on = armed === kind;
       const open = W.columnsFor(game, kind), spots = open.map((o, c) => o ? c : -1).filter(c => c >= 0);
-      const why = !usable ? 'not now' : on ? 'ready' : '';
+      const why = !usable ? 'not now' : on ? 'ready' : (W.chipById(kind) || {}).short || '';
       return { id: 'hand-' + kind, kind, name, count, why, glyph: GLYPHS[kind] || GLYPHS.plain, pressed: on, disabled: !usable,
         spots, mark: name.toUpperCase(),
         label: name + (count > 1 ? ' ×' + count : '') + (on ? ', ready' : !usable ? ', not this turn' : ''),
@@ -214,7 +216,7 @@
     armed = kind;
     const where = placeChoices().find(c => !c.disabled);
     showPlay({ redraw: true, focusId: where ? where.id : null,
-      say: kind === 'plain' ? 'Plain counter.' : kindName(kind) + ' ready. Choose a ' + (tower() ? 'row' : 'column') + '.' });
+      say: kind === 'plain' ? 'Plain counter.' : kindName(kind) + ' ready. ' + ((W.chipById(kind) || {}).summary || '') + ' Choose a ' + (tower() ? 'row' : 'column') + '.' });
   }
 
   // The first level: rows of a tower, or the flat board's columns.
@@ -307,7 +309,7 @@
       const band = rowBand >= 0 ? '<b class="band" style="--row:' + (d - 1 - rowBand) + '"></b>' : '';
       const letters = k === 0 ? '<span class="letters">' + [...Array(d).keys()].reverse().map(letter).map(t => '<em>' + t + '</em>').join('') + '</span>' : '';
       const numbers = r === 0 ? '<span class="numbers">' + [...Array(w).keys()].map(x => '<em>' + (x + 1) + '</em>').join('') + '</span>' : '';
-      maps.push('<div class="floor"><p>Floor ' + (z + 1) + '</p><div class="map" style="--d:' + d + '"><span class="kanji">' + (KANJI[z] || '') + '</span>' + band + cells + letters + numbers + '</div></div>');
+      maps.push('<div class="tray"><p>Floor ' + (z + 1) + '</p><div class="map" style="--d:' + d + '"><span class="kanji">' + (KANJI[z] || '') + '</span>' + band + cells + letters + numbers + '</div></div>');
     }
     box.innerHTML = maps.join('');
   }
@@ -394,19 +396,22 @@
     if (!redraw) newArmed = false;
     const saved = savedMatch(), ready = !!unity;
     const choices = [];
+    const solved = W.PUZZLES.filter(p => has('puzzles', p.id)).length;
+    choices.push({ id: 'puzzles', label: solved === 0 ? 'Puzzles: learn to play' : 'Puzzles · ' + solved + ' of ' + W.PUZZLES.length + ' solved', act: () => showPuzzles() });
     if (saved) choices.push({ id: 'continue', label: ready ? 'Continue game' : 'Continue game (loading…)', disabled: !ready, act: continueGame });
-    choices.push({ id: 'new', label: !ready ? 'New game (loading…)' : newArmed ? 'New game: choose again to replace your saved game' : 'New game', disabled: !ready, act: () => {
-      if (saved && !newArmed) { newArmed = true; showMain('new', true, 'New game replaces your saved game. Choose New game again to start, or anything else to keep it.'); return; }
+    const play = 'Play vs. Tea Room Staff';
+    choices.push({ id: 'new', label: !ready ? play + ' (loading…)' : newArmed ? play + ': choose again to replace your saved game' : play, disabled: !ready, act: () => {
+      if (saved && !newArmed) { newArmed = true; showMain('new', true, 'A new game replaces your saved game. Choose ' + play + ' again to start, or anything else to keep it.'); return; }
       newGame();
     } });
     choices.push(
-      { id: 'puzzles', label: 'Puzzles', act: () => showPuzzles() },
-      { id: 'challenges', label: 'Challenges', act: () => showChallenges() },
+      { id: 'challenges', label: 'Achievements', act: () => showChallenges() },
       { id: 'how', label: 'How to play', act: () => showHowTo(0, () => showMain('how')) },
       { id: 'settings', label: 'Settings', act: () => showSettings(() => showMain('settings')) },
       { id: 'exit', label: 'Exit game', act: exitGame },
     );
     const paras = ['Four in a row, in three dimensions. Drop counters into a garden pagoda, floor by floor: every four you make turns to stone and scores a line.'];
+    if (solved === 0) paras.push({ text: 'New here? The puzzles teach the game, and its two chips, one move at a time.', className: 'note' });
     if (failed) paras.push({ text: 'The board could not be loaded on this device. ' + failed, className: 'note' });
     else if (!ready) paras.push({ text: 'The board is loading. You can look at How to play and Settings meanwhile.', className: 'note' });
     if (saved) paras.push({ text: 'You have a game in progress against ' + saved.rivalName + ': lines, you ' + saved.playerScore + ', rival ' + saved.rivalScore + '.', className: 'note' });
@@ -419,7 +424,7 @@
     const choices = all.map(r => ({ id: r.id, label: r.name, speak: r.name + '. ' + r.teaches, act: () => chooseBoard(r.id) }));
     choices.push({ id: 'back', label: 'Back', act: () => showMain('new') });
     show({
-      id: 'rivals', title: 'Choose a rival', keepId, say: 'Choose a rival.',
+      id: 'rivals', title: 'Choose your opponent', keepId, say: 'Choose your opponent from the tea room staff, or play a friend.',
       paragraphs: all.map(r => r.name + ': ' + r.teaches),
       choices,
     });
@@ -449,7 +454,28 @@
     });
   }
   let lastFirst = 'you';
+  // Before a first match with chips, for players who haven't done the chip puzzles: what the two chips do.
   function startGame(id, board = lastBoard, first = lastFirst) {
+    const learnt = W.PUZZLES.filter(p => p.chip).every(p => has('puzzles', p.id));
+    if (CHIPS_IN_PLAY && !learnt && !chipsSeen) { showChipIntro(id, board, first); return; }
+    beginGame(id, board, first);
+  }
+  function showChipIntro(id, board, first) {
+    const go = () => { chipsSeen = true; savePrefs(); beginGame(id, board, first); };
+    show({
+      id: 'chips', title: 'Your two chips', keepId: 'play', say: 'Your two chips.',
+      paragraphs: ['Each side gets one Chilli and one Spark per match, alongside plain counters. Each locks a spot for the other side\'s next turn.',
+        'Spark locks its own spot: drop it on your stack and nobody can cap it. Use it when the spot above your Spark would make your line.',
+        'Chilli locks a spot beside it. Use it on the gap your line needs, so it is still free on your next turn.',
+        'On your turn, choose a chip in the bar to ready it, then its spot.'],
+      choices: [
+        { id: 'play', label: 'Play', act: go },
+        { id: 'learn', label: 'Learn them with two puzzles', act: () => { chipsSeen = true; savePrefs(); startPuzzle('spark1'); } },
+        { id: 'back', label: 'Back', act: () => showMain('new') },
+      ],
+    });
+  }
+  function beginGame(id, board, first) {
     lastRival = id; lastBoard = board; lastFirst = first; active = true; paused = false; waiting = true; armed = 'plain';
     history = []; used = new Set(); face('start');
     send('ResetGame', id + '|' + board + '|' + first);
@@ -503,6 +529,8 @@
     }
     show({
       id: 'play', board: true, redraw, say, focusId, keepId, lead, hand: handTiles(),
+      // A readied chip says what it does under the banner, where it can be seen; Plain brings the game's line back.
+      status: mine && armed !== 'plain' && W.chipById(armed) ? W.chipById(armed).name + ': ' + W.chipById(armed).summary : game ? game.message : undefined,
       title: game && game.ended ? 'Match over' : !mine ? rival + '\'s turn' : (twoPlayer() ? mover() + '\'s turn' : 'Your turn') + (armed === 'plain' ? '' : ': ' + kindName(armed)),
       paragraphs: paras, choices,
     });
@@ -577,7 +605,7 @@
   }
 
   function showOver() {
-    const said = game.message + (newly.length ? ' Challenge complete: ' + newly.join(', ') + '.' : '');
+    const said = game.message + (newly.length ? (newly.length === 1 ? ' Achievement earned: ' : ' Achievements earned: ') + newly.join(', ') + '.' : '');
     newly = [];
     if (inPuzzle()) { showPuzzleOver(said); return; }
     const [a, b] = sideNames();
@@ -610,17 +638,19 @@
   // ── Puzzles and challenges ────────────────────────────────
   function showPuzzles(keepId = null) {
     const choices = W.PUZZLES.map((p, i) => ({ id: p.id, label: (i + 1) + '. ' + p.title + ' · ' + p.moves + (p.moves === 1 ? ' move' : ' moves') + (has('puzzles', p.id) ? ' · solved' : ''),
+      speak: (i + 1) + '. ' + p.title + ', ' + p.moves + (p.moves === 1 ? ' move' : ' moves') + (p.chip ? ', with a ' + W.chipById(p.chip).name + '. ' + W.chipById(p.chip).summary : '') + (has('puzzles', p.id) ? ' Solved.' : ''),
       disabled: !unity, act: () => startPuzzle(p.id) }));
     choices.push({ id: 'back', label: 'Back', act: () => showMain('puzzles') });
     const done = W.PUZZLES.filter(p => has('puzzles', p.id)).length;
     show({ id: 'puzzles', title: 'Puzzles', keepId, say: 'Puzzles. ' + done + ' of ' + W.PUZZLES.length + ' solved.',
-      paragraphs: ['A set position on the garden pagoda. Make a line within the moves given, whatever The Monk plays. Each has one answer.', done + ' of ' + W.PUZZLES.length + ' solved.'],
+      paragraphs: ['Learn the game one idea at a time, in order. Each is a set position on the garden pagoda: make a line within the moves given, whatever The Monk plays. Each has one answer, and Hint helps.', 'Puzzles 5 and 6 teach the two chips, Spark and Chilli.', done + ' of ' + W.PUZZLES.length + ' solved.'],
       choices });
   }
+  const earned = c => has('challenges', c.id) || hubUnlocked.has(c.hub);
   function showChallenges() {
-    const done = W.CHALLENGES.filter(c => has('challenges', c.id)).length;
-    show({ id: 'challenges', title: 'Challenges', say: 'Challenges. ' + done + ' of ' + W.CHALLENGES.length + ' done.',
-      paragraphs: W.CHALLENGES.map(c => (has('challenges', c.id) ? '✓ ' : '○ ') + c.name + ': ' + c.how),
+    const done = W.CHALLENGES.filter(earned).length;
+    show({ id: 'challenges', title: 'Achievements', say: 'Achievements. ' + done + ' of ' + W.CHALLENGES.length + ' earned.',
+      paragraphs: W.CHALLENGES.map(c => (earned(c) ? '✓ ' : '○ ') + c.name + ': ' + c.how),
       choices: [{ id: 'back', label: 'Back', act: () => showMain('challenges') }] });
   }
 
@@ -646,7 +676,11 @@
     else if (!s.playerTurn && !s.ended) face('think', true);
     else if (s.playerTurn) face('calm', true);
     if (s.puzzle) {
-      if (s.ended && s.winner === 1 && record('puzzles', s.puzzle)) { if (W.PUZZLES.every(p => has('puzzles', p.id))) award('puzzles'); }
+      if (s.ended && !before.ended && s.winner === 1) {
+        hubProgress('puzzle-solved', s.puzzle);          // the hub counts distinct puzzles for this player
+        record('puzzles', s.puzzle);
+        if (W.PUZZLES.every(p => has('puzzles', p.id))) award('puzzles');
+      }
       return;
     }
     // Challenges.
@@ -662,11 +696,31 @@
       if (used.has('chilli') && used.has('spark')) award('chips');
     }
   }
+  // At the milestone itself the switch hub is told every time (it ignores repeats and keeps one list per
+  // player); the local tick and the "Achievement" note come only the first time on this save.
   function award(id) {
-    if (!record('challenges', id)) return;
     const c = W.CHALLENGES.find(x => x.id === id);
+    if (c && c.hub && !c.progress) hubPost({ type: 'hub-achievement-unlocked', achievementId: c.hub });
+    if (!record('challenges', id)) return;
     if (c) newly.push(c.name);
   }
+
+  // ── The switch hub (switch/docs/game-achievements.md) ──────
+  // Only when framed by a page of this origin; standalone, nothing is sent and nothing waits for a reply.
+  let hubUnlocked = new Set();
+  const framed = () => { try { return window.parent !== window; } catch (_) { return false; } };
+  function hubPost(msg) {
+    if (!framed()) return;
+    try { window.parent.postMessage(msg, location.origin); } catch (_) {}
+  }
+  function hubProgress(eventId, occurrenceId) { hubPost({ type: 'hub-achievement-progress', eventId, occurrenceId: String(occurrenceId) }); }
+  window.addEventListener('message', e => {
+    if (!framed() || e.source !== window.parent || e.origin !== location.origin) return;
+    const d = e.data;
+    if (d && d.type === 'hub-achievements-state' && Array.isArray(d.unlocked))
+      hubUnlocked = new Set(d.unlocked.filter(x => typeof x === 'string'));
+  });
+  hubPost({ type: 'hub-achievements-request' });
 
   // The rival's face, top right: an old Noh mask (public domain, The Met; see art/CREDITS.txt). A mask keeps
   // one expression, so the mood shows in its line and a small movement of the disc.
@@ -784,7 +838,7 @@
     ['Naming spots', ['Spots are named like a map: a letter for the row, A at the front, and a number from the left. So B3 is the second row back, third from the left.', 'To play, choose a row, then a spot in that row. Each choice lights up on the tower. Back to rows takes you back.']],
     ['Seeing the tower', ['Beside the tower, Floor by floor shows each floor as a map, lowest at the bottom left, always with row A at the front: the spot you are choosing is ringed in every floor, with a solid ring on the floor it lands on. Turn the tower turns the tower a quarter at a time.', 'Describe board reads the tower floor by floor. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
     ...(CHIPS_IN_PLAY ? [['Chips', ['Each side has two chips, used once each. A Chilli locks a spot next to it, and a Spark locks its own spot, for the other side\'s next turn. Use them to stop a block, or to keep a spot for yourself.', 'Your hand sits at the left of the bar on your turn: Plain, Chilli and Spark. Choose one to ready it; the board lights where it can go. Then choose its spot. Choose it again, or Plain, to put it back.']]] : []),
-    ['Puzzles and challenges', ['Puzzles set up a tower for you to finish: make a line within one, two or three moves, whatever the Monk plays. Hint helps; each puzzle has one answer.', 'Challenges are goals across your matches, like scoring a line through the tower or winning when the rival started. Take back undoes your last move and the rival\'s reply, except in puzzles.']],
+    ['Puzzles and achievements', ['Puzzles teach the game in order: make a line within one, two or three moves, whatever the Monk plays. Puzzles 5 and 6 teach Spark and Chilli. Hint helps; each puzzle has one answer.', 'Achievements are goals across your matches, like scoring a line through the pagoda or winning when your opponent started. Take back undoes your last move and your opponent\'s reply, except in puzzles.']],
     ['Pictures', ['The rivals are old Noh masks, and the hills behind the tower are a painting by Kano Motonobu. All are public domain, from The Metropolitan Museum of Art, New York.']],
     ['Two players', ['Choose A friend, on this device, to play each other. Ink plays black and Ember plays red; you take turns with the same switches. Choose who starts at the start of each game.']],
     ['Your switches', ['One switch: the highlight moves by itself. Press Enter to choose. Space pauses the highlight, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses.']],

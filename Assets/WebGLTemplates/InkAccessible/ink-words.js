@@ -24,8 +24,8 @@
   const CHIPS = [
     { id: 'plain', name: 'Plain', summary: 'No extra effect.' },
     { id: 'sesame', name: 'Sesame', summary: 'Earns a coin if it ends up in a scoring line.' },
-    { id: 'chilli', name: 'Chilli', summary: 'Locks a column or spot next to it for the rival\'s next turn.' },
-    { id: 'spark', name: 'Spark', summary: 'Locks its own column or spot for the rival\'s next turn.' },
+    { id: 'chilli', name: 'Chilli', short: 'locks beside', summary: 'Locks a spot beside it: the other side can\'t play there on their next turn.' },
+    { id: 'spark', name: 'Spark', short: 'locks its spot', summary: 'Locks its own spot: the other side can\'t play on top of it on their next turn.' },
     { id: 'brush', name: 'Brush', summary: 'Restores a used seal if it ends up in a scoring line.' },
     { id: 'gong', name: 'Gong', summary: 'Order up! The rival\'s next counter must go in the same column or spot.' },
     { id: 'steamer', name: 'Steamer', summary: 'Lands steaming: nobody\'s for a turn, then it turns into yours.' },
@@ -63,23 +63,28 @@
     { id: 'p2', title: 'Up a stack', moves: 1 },
     { id: 'p3', title: 'Through the tower', moves: 1 },
     { id: 'p4', title: 'Two at once', moves: 2 },
+    { id: 'spark1', title: 'Spark: guard the stack', moves: 2, chip: 'spark' },
+    { id: 'chilli1', title: 'Chilli: lock the gap', moves: 2, chip: 'chilli' },
     { id: 'p5', title: 'Two at once, higher up', moves: 2 },
     { id: 'p6', title: 'Three moves', moves: 3 },
     { id: 'p7', title: 'Three moves, a crowded tower', moves: 3 },
   ];
 
-  // Challenges: goals across matches against the rivals, kept with the player's saves.
+  // Achievements: goals across matches against the tea room staff, kept with the player's saves.
+  // `hub` is the id in hub.config.json for the switch hub; `progress` marks one the hub counts itself
+  // (switch/docs/game-achievements.md), which is never sent as a direct unlock. Local ids stay as they
+  // were so earlier saves keep their ticks.
   const CHALLENGES = [
-    { id: 'win', name: 'First win', how: 'Win a match against any rival.' },
-    { id: 'through', name: 'Through the tower', how: 'Score a line that runs from floor 1 to floor 4.' },
-    { id: 'double', name: 'Two with one', how: 'Score two lines with a single counter.' },
-    { id: 'clean', name: 'Clean sweep', how: 'Win without the rival scoring a line.' },
-    { id: 'second', name: 'From behind', how: 'Win a match the rival started.' },
-    { id: 'rider', name: 'Match the Tea Master', how: 'Beat The Tea Master.' },
-    { id: 'chef', name: 'Outwait the Monk', how: 'Beat The Monk.' },
-    { id: 'big', name: 'The big tower', how: 'Win on the big tower.' },
-    { id: 'chips', name: 'Hot and spark', how: 'Use both a Chilli and a Spark in one match, and win it.' },
-    { id: 'puzzles', name: 'Puzzle master', how: 'Solve every puzzle.' },
+    { id: 'win', hub: 'first-win', name: 'First win', how: 'Win a match against any of the tea room staff.' },
+    { id: 'through', hub: 'through-the-pagoda', name: 'Through the pagoda', how: 'Score a line that runs from floor 1 to floor 4.' },
+    { id: 'double', hub: 'two-with-one', name: 'Two with one', how: 'Score two lines with a single counter.' },
+    { id: 'clean', hub: 'clean-sweep', name: 'Clean sweep', how: 'Win without your opponent scoring a line.' },
+    { id: 'second', hub: 'from-behind', name: 'From behind', how: 'Win a match your opponent started.' },
+    { id: 'rider', hub: 'beat-the-tea-master', name: 'Match the Tea Master', how: 'Beat The Tea Master.' },
+    { id: 'chef', hub: 'beat-the-monk', name: 'Outwait the Monk', how: 'Beat The Monk.' },
+    { id: 'big', hub: 'the-big-pagoda', name: 'The big pagoda', how: 'Win on the big pagoda.' },
+    { id: 'chips', hub: 'chilli-and-spark', name: 'Chilli and Spark', how: 'Use both a Chilli and a Spark in one match, and win it.' },
+    { id: 'puzzles', hub: 'puzzle-master', progress: 'puzzle-solved', name: 'Puzzle master', how: 'Solve every puzzle.' },
   ];
 
   const BOARDS = [

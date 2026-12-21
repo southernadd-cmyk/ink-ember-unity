@@ -35,12 +35,13 @@ function towerState(over = {}) {
 }
 
 // A page with a stand-in Unity that answers like InkGame.cs does.
-function page({ search = '', saved = null } = {}) {
+function page({ search = '', saved = null, chipsSeen = true } = {}) {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const d = new JSDOM(html, { url: 'https://example.test/ink-ember/' + search, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = d.window;
   w.matchMedia = () => ({ matches: false });
   if (saved) w.localStorage.setItem('ink-ember-match', JSON.stringify(saved));
+  if (chipsSeen) w.localStorage.setItem('ink-ember-prefs', JSON.stringify({ chipsSeen: true }));   // past the Your two chips card
   for (const f of ['scan-core.js', 'store.js', 'hub.js', 'speech.js', 'ink-words.js', 'ink-access.js']) w.eval(fs.readFileSync(path.join(root, f), 'utf8'));
   const calls = [];
   let current = state();
@@ -119,13 +120,13 @@ test('saves: hub profile prefix, standalone keys, nothing on a malformed launch'
 test('new game: choose a rival, play a column, and the save that follows', () => {
   const { d, w, q, calls, unity, choice } = page();
   assert.equal(q('screen-title').textContent, 'Ink & Ember');
-  assert.ok(choice('New game (loading…)').disabled, 'no play before Unity loads');
+  assert.ok(choice('Play vs. Tea Room Staff (loading…)').disabled, 'no play before Unity loads');
   w.inkUnityReady(unity);
   assert.ok(calls.some(c => c[0] === 'RequestState'));
   w.inkGameState(JSON.stringify(state()));                    // Unity's own fresh board: not saved
   assert.equal(w.localStorage.getItem('ink-ember-match'), null);
-  choice('New game').click();
-  assert.equal(q('screen-title').textContent, 'Choose a rival');
+  choice('Play vs. Tea Room Staff').click();
+  assert.equal(q('screen-title').textContent, 'Choose your opponent');
   choice('The Monk').click(); choice('The flat board').click(); choice('You start').click();
   assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'chef|flat|you']);
   assert.equal(q('screen-title').textContent, 'Your turn');
@@ -143,7 +144,7 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
 test('chips: the hand of tiles readies a chip, shows only its columns, and puts it back', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Gardener').click(); choice('The flat board').click(); choice('You start').click();
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ moves: [...plainMoves(), 'drop|gong|2|-1', 'drop|chilli|3|2', 'drop|chilli|3|4'], kitIds: ['chilli', 'gong', 'ember'], kitCharges: [1, 2, 1], seals: 0 }));
   const tile = name => [...q('hand').children].find(b => b.querySelector('.name').textContent === name);
   assert.equal(q('hand').hidden, false, 'your hand shows on your turn');
@@ -172,7 +173,7 @@ test('chips: the hand of tiles readies a chip, shows only its columns, and puts 
 test('scanning onto a chip tile lights every spot it can go', async () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Gardener').click(); choice('The flat board').click(); choice('You start').click();
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ moves: [...plainMoves(), 'drop|gong|2|-1', 'drop|gong|5|-1'], kitIds: ['gong'], kitCharges: [1], seals: 0 }));
   const pause = ms => new Promise(r => setTimeout(r, ms));
   const press = async code => {
@@ -190,7 +191,7 @@ test('scanning onto a chip tile lights every spot it can go', async () => {
 test('five in a row: you choose which four turn to stone', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Gardener').click(); choice('The flat board').click(); choice('You start').click();
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ save: '', moves: ['choose|0', 'choose|1'], choices: ['across row 1, columns 1 to 4', 'across row 1, columns 2 to 5'], message: 'You have a line of 5. Choose which four turn to stone.' }));
   assert.equal(q('screen-title').textContent, 'Choose your line');
   assert.ok(![...q('choices').children].some(b => b.textContent.startsWith('Column')), 'no drops while choosing');
@@ -219,7 +220,7 @@ test('the menu pauses the rival; Continue restores the saved game into Unity', (
 test('the end of a match clears the save and offers Play again', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Tea Master').click(); choice('The flat board').click(); choice('You start').click();
+  choice('Play vs. Tea Room Staff').click(); choice('The Tea Master').click(); choice('The flat board').click(); choice('You start').click();
   push(state({ ended: true, winner: 1, playerTurn: false, playerScore: 2, moves: [], save: '', message: 'Double line! You scored 2 lines at once. You win the match.', legal: Array(7).fill(false) }));
   assert.equal(q('screen-title').textContent, 'You win!');
   assert.equal(w.localStorage.getItem('ink-ember-match'), null);
@@ -269,7 +270,7 @@ test('lines to watch: your lines, the rival\'s, and spots that give one away', (
 test('a tower game: choose the board, then scan row by row and spot by spot', async () => {
   const { d, w, q, calls, unity, choice } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Gardener').click();
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click();
   assert.equal(q('screen-title').textContent, 'Choose a board');
   choice('The garden pagoda').click(); choice('You start').click();
   assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'regular|tower4|you']);
@@ -305,7 +306,7 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
 test('turning the tower, on the board', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Gardener').click(); choice('The garden pagoda').click(); choice('You start').click();
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click(); choice('The garden pagoda').click(); choice('You start').click();
   choice('Turn the tower').click();
   assert.equal(q('screen-title').textContent, 'Turn the tower');
   choice('Turn left').click();
@@ -318,7 +319,7 @@ test('turning the tower, on the board', () => {
 test('floor maps: Lines to watch marks them, and a click on a landing cell plays it', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Gardener').click(); choice('The garden pagoda').click(); choice('You start').click();
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click(); choice('The garden pagoda').click(); choice('You start').click();
   push(towerState({ wins: [5], threats: [6], gifts: [9] }));
   choice('Lines to watch').click();
   assert.equal(q('readout').hidden, false, 'the words show on the board');
@@ -334,7 +335,7 @@ test('floor maps: Lines to watch marks them, and a click on a landing cell plays
 test('reviewing a tower: a floor, then the stacks in a row', () => {
   const { d, w, q, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Gardener').click(); choice('The garden pagoda').click(); choice('You start').click();
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click(); choice('The garden pagoda').click(); choice('You start').click();
   const s = towerState(); s.owners[5] = 1; s.states[5] = 1; push(s);
   choice('Menu').click(); choice('Review the tower').click();
   choice('Floor 1').click();
@@ -347,14 +348,15 @@ test('reviewing a tower: a floor, then the stacks in a row', () => {
 
 test('the page\'s puzzle list matches the rules engine\'s', () => {
   const cs = fs.readFileSync(path.join(__dirname, '..', 'Assets', 'Scripts', 'Rules', 'InkPuzzles.cs'), 'utf8');
-  const engine = [...cs.matchAll(/Id = "(\w+)", Title = "([^"]+)", Moves = (\d)/g)].map(m => ({ id: m[1], title: m[2], moves: Number(m[3]) }));
+  const engine = [...cs.matchAll(/Id = "(\w+)", Title = "([^"]+)", Moves = (\d)(?:, Kit = Chip\.(\w+))?/g)]
+    .map(m => Object.assign({ id: m[1], title: m[2], moves: Number(m[3]) }, m[4] ? { chip: m[4].toLowerCase() } : {}));
   assert.deepEqual(W.PUZZLES, engine);
 });
 
 test('two players, and choosing who starts', () => {
   const { d, w, q, calls, unity, choice } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('A friend, on this device').click(); choice('The garden pagoda').click();
+  choice('Play vs. Tea Room Staff').click(); choice('A friend, on this device').click(); choice('The garden pagoda').click();
   assert.equal(q('screen-title').textContent, 'Who starts?');
   choice('Ember starts').click();
   assert.deepEqual(calls.filter(c => c[0] === 'ResetGame').pop(), ['ResetGame', 'friend|tower4|rival']);
@@ -364,7 +366,7 @@ test('two players, and choosing who starts', () => {
 test('take back returns to the start of your previous turn', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Gardener').click(); choice('The garden pagoda').click(); choice('You start').click();
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click(); choice('The garden pagoda').click(); choice('You start').click();
   assert.equal(choice('Take back'), undefined, 'nothing to take back yet');
   const first = calls.length;
   const owners = Array(64).fill(0), states = Array(64).fill(0);
@@ -379,7 +381,7 @@ test('take back returns to the start of your previous turn', () => {
 test('puzzles: listed, started, solved and remembered, with a challenge for all of them', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('Puzzles').click();
+  choice('Puzzles: learn to play').click();
   assert.equal(q('screen-title').textContent, 'Puzzles');
   choice('1. Corner to corner · 1 move').click();
   assert.deepEqual(calls[calls.length - 1], ['StartPuzzle', 'p1']);
@@ -396,10 +398,53 @@ test('puzzles: listed, started, solved and remembered, with a challenge for all 
 test('challenges: a win against the Chef is recorded and listed', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);
-  choice('New game').click(); choice('The Monk').click(); choice('The garden pagoda').click(); choice('You start').click();
+  choice('Play vs. Tea Room Staff').click(); choice('The Monk').click(); choice('The garden pagoda').click(); choice('You start').click();
   push(towerState({ rival: 'chef', rivalName: 'The Monk', ended: true, playerTurn: false, winner: 1, playerScore: 2, rivalScore: 0, first: 1, save: '', message: 'You win the match.' }));
-  assert.match(q('status').textContent, /Challenge complete: .*First win, Clean sweep, Outwait the Monk/);
-  choice('Main menu').click(); choice('Challenges').click();
+  assert.match(q('status').textContent, /Achievements earned: .*First win, Clean sweep, Outwait the Monk/);
+  choice('Main menu').click(); choice('Achievements').click();
+  assert.equal(q('screen-title').textContent, 'Achievements');
   assert.match(q('body').textContent, /✓ First win/);
   d.window.close();
+});
+
+test('main menu: puzzles first as the way to learn, then play against the tea room staff', () => {
+  const { d, w, q, unity } = page();
+  w.inkUnityReady(unity);
+  assert.deepEqual([...q('choices').children].map(b => b.textContent), ['Puzzles: learn to play', 'Play vs. Tea Room Staff', 'Achievements', 'How to play', 'Settings', 'Exit game']);
+  assert.match(q('body').textContent, /puzzles teach the game, and its two chips/);
+  d.window.close();
+});
+
+test('chips: a player who skipped the chip puzzles is shown what Spark and Chilli do, once', () => {
+  const { d, w, q, calls, unity, choice } = page({ chipsSeen: false });
+  w.inkUnityReady(unity);
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click(); choice('The garden pagoda').click(); choice('You start').click();
+  assert.equal(q('screen-title').textContent, 'Your two chips');
+  assert.match(q('body').textContent, /Spark locks its own spot/);
+  assert.match(q('body').textContent, /Chilli locks a spot beside it/);
+  assert.ok(!calls.some(c => c[0] === 'ResetGame'), 'the match waits for the player');
+  choice('Learn them with two puzzles').click();
+  assert.deepEqual(calls[calls.length - 1], ['StartPuzzle', 'spark1']);
+  assert.equal(JSON.parse(w.localStorage.getItem('ink-ember-prefs')).chipsSeen, true, 'shown once');
+  d.window.close();
+});
+
+test('puzzles: the chip lessons sit after Two at once and say which chip they teach', () => {
+  const { d, w, q, unity, choice } = page();
+  w.inkUnityReady(unity);
+  choice('Puzzles: learn to play').click();
+  const labels = [...q('choices').children].map(b => b.textContent);
+  assert.equal(labels[4], '5. Spark: guard the stack · 2 moves');
+  assert.equal(labels[5], '6. Chilli: lock the gap · 2 moves');
+  d.window.close();
+});
+
+test('hub: the manifest declares every achievement the page can award, and puzzle master counts every puzzle', () => {
+  const m = JSON.parse(fs.readFileSync(path.join(root, 'hub.config.json'), 'utf8'));
+  assert.equal(m.hubs.switch, false, 'not listed on the switch hub until a physical switch test');
+  assert.deepEqual(m.achievements.map(a => a.id), W.CHALLENGES.map(c => c.hub));
+  for (const a of m.achievements) assert.match(a.id, /^[a-z0-9_-]{1,80}$/);
+  const pm = m.achievements.find(a => a.id === 'puzzle-master');
+  assert.deepEqual(pm.progress, { event: 'puzzle-solved', target: W.PUZZLES.length });
+  assert.equal(W.CHALLENGES.find(c => c.hub === 'puzzle-master').progress, 'puzzle-solved');
 });

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "ink-ember",
   "title": "Ink & Ember",
-  "description": "Four in a row, in three dimensions. Every four you make turns to stone and scores a line; first to two lines wins.",
-  "version": "0.2",
+  "description": "Four in a row, in three dimensions, on a garden pagoda. Every four you make turns to stone and scores a line; first to two lines wins.",
+  "version": "0.3",
   "launchPath": "./",
   "image": "cover.svg",
   "standalone": true,
@@ -11,5 +11,61 @@
   "hubs": {
     "switch": false,
     "benny": false
-  }
+  },
+  "achievements": [
+    {
+      "id": "first-win",
+      "title": "First win",
+      "description": "Win a match against any of the tea room staff."
+    },
+    {
+      "id": "through-the-pagoda",
+      "title": "Through the pagoda",
+      "description": "Score a line that runs from floor 1 to floor 4."
+    },
+    {
+      "id": "two-with-one",
+      "title": "Two with one",
+      "description": "Score two lines with a single counter."
+    },
+    {
+      "id": "clean-sweep",
+      "title": "Clean sweep",
+      "description": "Win without your opponent scoring a line."
+    },
+    {
+      "id": "from-behind",
+      "title": "From behind",
+      "description": "Win a match your opponent started."
+    },
+    {
+      "id": "beat-the-tea-master",
+      "title": "Match the Tea Master",
+      "description": "Beat The Tea Master."
+    },
+    {
+      "id": "beat-the-monk",
+      "title": "Outwait the Monk",
+      "description": "Beat The Monk."
+    },
+    {
+      "id": "the-big-pagoda",
+      "title": "The big pagoda",
+      "description": "Win on the big pagoda."
+    },
+    {
+      "id": "chilli-and-spark",
+      "title": "Chilli and Spark",
+      "description": "Use both a Chilli and a Spark in one match, and win it."
+    },
+    {
+      "id": "puzzle-master",
+      "title": "Puzzle master",
+      "description": "Solve every puzzle.",
+      "progress": {
+        "event": "puzzle-solved",
+        "target": 9
+      }
+    }
+  ]
 }

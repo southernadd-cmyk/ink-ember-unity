@@ -9,6 +9,8 @@ namespace InkEmber.Rules
     {
         public string Id, Title, Hint;
         public int Moves;
+        public Chip Kit = Chip.Plain;   // one charge of this chip for You: a chip lesson
+        public string Intro;            // said at the start, for a chip lesson
         public string Cells;    // 64 characters, tray 1 first, each tray row A first, left to right: . y r Y R
 
         public MatchState Start()
@@ -23,6 +25,7 @@ namespace InkEmber.Rules
                     : c == 'R' ? new Cell { Owner = Side.Rival, State = CellState.Stone }
                     : new Cell();
             }
+            if (Kit != Chip.Plain) s.Charges[(int)Side.You][(int)Kit] = 1;
             s.Turn = s.First = Side.You;
             return s;
         }
@@ -41,6 +44,14 @@ namespace InkEmber.Rules
                 Cells = "yr.y.yr.rryry.rrry.y.yr.yy.ry.y.ry.r.y...r.r....yr.y.r...r.y...." },
             new Puzzle { Id = "p4", Title = "Two at once", Moves = 2, Hint = "Make two lines that each need one more counter. The rival can only block one.",
                 Cells = "yyr.....yyyrr....rr............................................." },
+            new Puzzle { Id = "spark1", Title = "Spark: guard the stack", Moves = 2, Kit = Chip.Spark,
+                Intro = "You have one Spark. A Spark locks its own spot, so the Monk can't play on top of it next turn.",
+                Hint = "Two of yours are stacked in one spot. Put a Spark on them: the Monk can't cap the stack, and the fourth is yours.",
+                Cells = ".r.......y.rry...r.......y.y...................................." },
+            new Puzzle { Id = "chilli1", Title = "Chilli: lock the gap", Moves = 2, Kit = Chip.Chilli,
+                Intro = "You have one Chilli. A Chilli locks a spot beside it, so the Monk can't play there next turn.",
+                Hint = "Row A on floor 1 is nearly yours. Fill it but leave one gap, and use the Chilli to lock the gap.",
+                Cells = "y..y.yr.r.yry.yr......r.y.r...rr..........y....................." },
             new Puzzle { Id = "p5", Title = "Two at once, higher up", Moves = 2, Hint = "The answer is on floor 3. What does your counter there threaten?",
                 Cells = "y..ryr..ryryry.yy...ry..ryyy.r.r....rr..y..r...................." },
             new Puzzle { Id = "p6", Title = "Three moves", Moves = 3, Hint = "Make a threat the rival must block, and let the block set up your next one.",

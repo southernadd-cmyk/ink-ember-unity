@@ -122,8 +122,42 @@ static class Program
         }
     }
 
+    // Two-move puzzles that need a chip: a forced win in 2 with one charge of `chip`, none without it,
+    // one answer, and the answer uses the chip. Sparse positions first, so the lesson is easy to see.
+    static void FindChipPuzzles(Chip chip)
+    {
+        var rng = new Random(chip == Chip.Spark ? 77 : 78);
+        int shown = 0;
+        for (int game = 0; game < 6000 && shown < 6; game++)
+        {
+            var s = MatchState.New(null, null, Side.You, 4, 4, 1, 0, 4);
+            s.Quiet = true;
+            int stop = 8 + rng.Next(14);
+            for (int k = 0; k < stop && !s.Ended; k++)
+            {
+                var legal = s.LegalMoves(); if (legal.Count == 0) break;
+                Move m = rng.NextDouble() < 0.5 ? legal[rng.Next(legal.Count)] : InkAI.Choose(s, RivalStyle.Regular, rng);
+                if (!s.Apply(m)) break;
+            }
+            if (s.Ended || s.Turn != Side.You || s.Pending != null || s.Score[1] + s.Score[2] > 0) continue;
+            for (int c = 0; c < 8; c++) { s.Charges[1][c] = 0; s.Charges[2][c] = 0; }
+            if (InkPuzzles.ForcedWin(s, 2)) continue;                    // plain counters must not be enough
+            var t = s.Clone(); t.Charges[1][(int)chip] = 1;
+            if (InkPuzzles.ForcedWin(t, 1) || !InkPuzzles.ForcedWin(t, 2)) continue;
+            var sols = InkPuzzles.Solutions(t, 2);
+            if (sols.Count != 1 || sols[0].Chip != chip) continue;
+            var sb = new System.Text.StringBuilder();
+            int count = 0;
+            foreach (var c in s.Cells) { if (c.State != CellState.Empty) count++; sb.Append(c.State == CellState.Empty ? '.' : c.Owner == Side.You ? (c.State == CellState.Stone ? 'Y' : 'y') : (c.State == CellState.Stone ? 'R' : 'r')); }
+            var u = t.Clone(); u.Quiet = false; u.Apply(sols[0]);
+            Console.WriteLine(chip + " " + count + " " + sb + " " + t.SpotName(sols[0].Column) + (sols[0].Target >= 0 ? " locks " + t.SpotName(sols[0].Target) : "") + " | " + u.EventWords());
+            shown++;
+        }
+    }
+
     static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "chippuzzles") { FindChipPuzzles(Chip.Spark); FindChipPuzzles(Chip.Chilli); return 0; }
         if (args.Length > 0 && args[0] == "puzzles") { FindPuzzles(); return 0; }
         Console.WriteLine("Core rules");
         Test("counters fall and turns alternate", () =>
@@ -375,7 +409,15 @@ static class Program
                 Is(MatchState.Load(s.Save()) != null, "a legal position");
                 Is(InkPuzzles.ForcedWin(s, pz.Moves), "forced in " + pz.Moves);
                 Is(pz.Moves == 1 || !InkPuzzles.ForcedWin(s, pz.Moves - 1), "not quicker");
-                Eq(InkPuzzles.Solutions(s, pz.Moves).Count, 1, "first moves that win");
+                var sols = InkPuzzles.Solutions(s, pz.Moves);
+                Eq(sols.Count, 1, "first moves that win");
+                if (pz.Kit != Chip.Plain)
+                {
+                    Eq(sols[0].Chip, pz.Kit, "the answer uses the chip");
+                    var plain = pz.Start(); plain.Charges[1][(int)pz.Kit] = 0;
+                    Is(!InkPuzzles.ForcedWin(plain, pz.Moves), "no win without the chip");
+                    Is(MatchState.Load(s.Save()).Charges[1][(int)pz.Kit] == 1, "the chip survives a save");
+                }
             });
         Test("a Chilli locks a neighbouring spot on the floor: 2 from a corner, 4 from the middle", () =>
         {

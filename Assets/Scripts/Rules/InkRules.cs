@@ -40,8 +40,8 @@ namespace InkEmber.Rules
         {
             new ChipInfo(Chip.Plain, "plain", "Plain", -1, "No extra effect."),
             new ChipInfo(Chip.Sesame, "sesame", "Sesame", 2, "Earns a coin if it ends up in a scoring line."),
-            new ChipInfo(Chip.Chilli, "chilli", "Chilli", 1, "Locks a column next to it for the opponent's next turn."),
-            new ChipInfo(Chip.Spark, "spark", "Spark", 1, "Locks its own column for the opponent's next turn."),
+            new ChipInfo(Chip.Chilli, "chilli", "Chilli", 1, "Locks a spot beside it: the opponent can't play there on their next turn."),
+            new ChipInfo(Chip.Spark, "spark", "Spark", 1, "Locks its own spot: the opponent can't play on top of it on their next turn."),
             new ChipInfo(Chip.Brush, "brush", "Brush", 1, "Restores a used seal if it ends up in a scoring line."),
             new ChipInfo(Chip.Gong, "gong", "Gong", 1, "Order up! The opponent's next counter must go in this column."),
             new ChipInfo(Chip.Steamer, "steamer", "Steamer", 1, "Lands steaming: nobody's for a turn, then it turns into yours."),
