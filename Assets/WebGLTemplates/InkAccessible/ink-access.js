@@ -76,6 +76,7 @@
     scanSpots = item && item.spots ? item.spots : [];
     scanMark = item && item.mark ? item.mark : '';
     sendHighlight();
+    drawTrays();
     $('scan-status').textContent = item ? item.label
       : s.parked ? 'Parked. Press Enter to start scanning.'
       : scan.mode === 'auto' ? 'Scanning' : 'Space to scan';
@@ -144,8 +145,16 @@
     const open = openSpots();
     return open[c] ? (armed === 'seal' ? 'Seal ' : kindName(armed) + ' in ') + W.spotWord(game, c) : W.spotName(game, c) + ', not for ' + kindName(armed);
   }
+  // The tray (or flat row) a counter dropped in spot c lands on, or -1 when the stack is full.
+  function landingOf(c) {
+    for (let z = 0; z < game.rows; z++) if (game.states[z * game.columns + c] === W.EMPTY) return z;
+    return -1;
+  }
   function spotChoice(c) {
-    return { id: 'c' + c, label: spotLabel(c), spots: [c], mark: tower() ? W.spotCode(game, c) : 'COLUMN ' + (c + 1), disabled: !openSpots()[c], act: () => play(c) };
+    const open = openSpots()[c], z = landingOf(c);
+    // big and sub: what the command bar paints (B3 over "tray 2"); the label is what's read and spoken.
+    return { id: 'c' + c, label: spotLabel(c), spots: [c], mark: tower() ? W.spotCode(game, c) : 'COLUMN ' + (c + 1), disabled: !open, act: () => play(c),
+      big: tower() ? W.spotCode(game, c) : String(c + 1), sub: !open ? (z < 0 ? 'full' : 'not now') : (tower() ? 'tray ' : 'row ') + (z + 1) };
   }
   // ── Your hand ─────────────────────────────────────────────
   // A tile for the plain counter, each chip and the seal. Choosing one readies it (choose it again, or
@@ -199,7 +208,7 @@
       const inRow = [...Array(game.width).keys()].map(x => y * game.width + x);
       const n = inRow.filter(c => open[c]).length;
       rows.push({ id: 'row' + y, label: 'Row ' + letter(y) + (n === game.width ? '' : n ? ' (' + n + ' open)' : ' (none open)'),
-        spots: inRow, mark: 'ROW ' + letter(y), disabled: !n, act: () => showRow(y) });
+        spots: inRow, mark: 'ROW ' + letter(y), disabled: !n, act: () => showRow(y), big: letter(y), sub: n ? n + ' open' : 'full' });
     }
     return rows;
   }
@@ -224,6 +233,53 @@
     send('PlayMove', moves[0]);
   }
 
+  // ── The painted HUD ───────────────────────────────────────
+  // Seals for the score, top left. Decoration for sighted players: the score is also in #score.
+  function drawHud() {
+    $('seal-you').textContent = game.playerScore;
+    $('seal-rival').textContent = game.rivalScore;
+    $('hud-note').textContent = 'first to ' + game.target + ' line' + (game.target === 1 ? '' : 's') + ' · vs ' + game.rivalName;
+  }
+  // Tray by tray: each tray of the tower as a small ink map, lowest at the bottom left, row A at the
+  // front. The spots the scan is on are ringed in every tray, and filled where a counter would land.
+  // Hidden from screen readers: Describe board says the same in words.
+  const KANJI = ['一', '二', '三', '四', '五', '六', '七', '八'];
+  function drawTrays() {
+    const box = $('trays');
+    const on = !!current && current.board && tower() && !!game;
+    box.hidden = !on;
+    if (!on) return;
+    const w = game.width, d = game.depth, n = game.rows, spots = game.columns;
+    const cols = n <= 4 ? 2 : 3, rowsN = Math.ceil(n / cols);
+    box.style.setProperty('--cols', cols);
+    box.style.setProperty('--w', w);
+    const lit = new Set(scanSpots), lands = new Map();
+    for (const c of lit) lands.set(c, landingOf(c));
+    const rowBand = scanSpots.length === w && scanSpots.every(c => Math.floor(c / w) === Math.floor(scanSpots[0] / w)) ? Math.floor(scanSpots[0] / w) : -1;
+    const lastCell = game.lastColumn >= 0 && game.lastRow >= 0 ? game.lastRow * spots + game.lastColumn : -1;
+    const maps = [];
+    for (let r = rowsN - 1; r >= 0; r--) for (let k = 0; k < cols; k++) {
+      const z = r * cols + k;
+      if (z >= n) { maps.push('<div></div>'); continue; }
+      let cells = '';
+      for (let y = d - 1; y >= 0; y--) for (let x = 0; x < w; x++) {
+        const c = y * w + x, i = z * spots + c, st = game.states[i], own = game.owners[i];
+        const cls = ['cell'];
+        if (st === W.EMPTY) cls.push('empty');
+        else if (st === W.STONE || st === W.WALL) cls.push('stone', own === 1 ? 'you' : 'rival');
+        else cls.push(st === W.STEAM ? 'steam' : own === 1 ? 'you' : 'rival');
+        if (lit.has(c)) cls.push(lands.get(c) === z ? 'lands' : 'lit');
+        if (i === lastCell) cls.push('last');
+        cells += '<i class="' + cls.join(' ') + '"></i>';
+      }
+      const band = rowBand >= 0 ? '<b class="band" style="--row:' + (d - 1 - rowBand) + '"></b>' : '';
+      const letters = k === 0 ? '<span class="letters">' + [...Array(d).keys()].reverse().map(letter).map(t => '<em>' + t + '</em>').join('') + '</span>' : '';
+      const numbers = r === 0 ? '<span class="numbers">' + [...Array(w).keys()].map(x => '<em>' + (x + 1) + '</em>').join('') + '</span>' : '';
+      maps.push('<div class="tray"><p>Tray ' + (z + 1) + '</p><div class="map" style="--d:' + d + '"><span class="kanji">' + (KANJI[z] || '') + '</span>' + band + cells + letters + numbers + '</div></div>');
+    }
+    box.innerHTML = maps.join('');
+  }
+
   // ── Screens ───────────────────────────────────────────────
   // show({id, title, paragraphs, choices: [{id, label, speak?, act, disabled?}], board, keepId, say, redraw, focusId, status})
   let current = null;
@@ -240,10 +296,15 @@
       if (typeof t === 'string') p.textContent = t; else { p.textContent = t.text; p.className = t.className || ''; }
       return p;
     }));
+    // On the board the screen is a painting with a HUD over it; anything else is a panel in the middle.
+    $('app').classList.toggle('board', !!spec.board && !!game);
+    $('app').classList.toggle('tower-board', !!spec.board && tower());
+    if (spec.board && game) drawHud();
     const box = $('choices');
     const side = spec.choices.map(c => {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'btn'; b.textContent = c.label; b.disabled = !!c.disabled;
+      b.type = 'button'; b.className = c.big ? 'btn pri' : 'btn'; b.textContent = c.label; b.disabled = !!c.disabled;
+      if (c.big) { b.dataset.big = c.big; b.dataset.sub = c.sub || ''; }
       b.addEventListener('click', () => { scanner.stop(); c.act(); });
       return { id: c.id, label: c.label, speak: c.speak, spots: c.spots, mark: c.mark, el: b, disabled: !!c.disabled, activate: () => c.act() };
     });
@@ -268,6 +329,7 @@
     const lead = spec.lead || 0;
     const items = side.slice(0, lead).concat(hand, side.slice(lead));
     spec.items = items;
+    drawTrays();
     if (spec.status !== undefined) $('status').textContent = spec.status;
     if (fresh) {
       if (document.activeElement !== $('screen-title')) $('screen-title').focus({ preventScroll: true });

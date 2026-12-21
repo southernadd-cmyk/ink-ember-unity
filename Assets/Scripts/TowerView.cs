@@ -25,14 +25,14 @@ namespace InkEmber
         const float DiscRadius = 0.44f, DiscHeight = 0.3f, Layer = 0.62f;
         // The palette of an ink painting: ink, vermilion (the colour of seal paste), pale washes on paper.
         static readonly Color Ink = new Color(0.1f, 0.09f, 0.08f);
-        static readonly Color PaperColour = new Color(0.96f, 0.93f, 0.86f);
+        static readonly Color PaperColour = new Color(0.937f, 0.898f, 0.812f);   // the page's painted paper, #efe5cf
         static readonly Color YouColour = new Color(0.22f, 0.22f, 0.23f);
         static readonly Color RivalColour = new Color(0.8f, 0.25f, 0.15f);
         static readonly Color StoneColour = new Color(0.76f, 0.74f, 0.69f);   // stones: a pale grey wash, stamped with the owner's seal
         static readonly Color SteamColour = new Color(0.95f, 0.94f, 0.9f);
         static readonly Color Bamboo = new Color(0.8f, 0.69f, 0.47f);
         static readonly Color PaleBamboo = new Color(0.87f, 0.8f, 0.64f);   // rods and rims: behind the counters, not over them
-        static readonly Color Wood = new Color(0.7f, 0.58f, 0.4f);
+        static readonly Color Wood = new Color(0.66f, 0.5f, 0.3f);
         static readonly Color LockColour = new Color(0.64f, 0.24f, 0.19f);
         static readonly Color GongColour = new Color(0.86f, 0.64f, 0.2f);
 
@@ -180,7 +180,7 @@ namespace InkEmber
             {
                 Solid(towerFrame, "Base", Box(new Vector3(w * Spot + 0.7f, 0.2f, d * Spot + 0.7f)), new Vector3(0, -0.1f, 0), Wood, 0.035f);
                 for (int spot = 0; spot < spots; spot++)
-                    Solid(towerFrame, "Rod", rodMesh, TowerSpot(spot) + Vector3.up * (h * Layer) / 2f, PaleBamboo, 0f);
+                    Solid(towerFrame, "Rod", rodMesh, TowerSpot(spot) + Vector3.up * (h * Layer) / 2f, PaleBamboo, 0.02f);
                 // A bamboo rim at every tray: the steamer baskets.
                 for (int z = 0; z <= h; z++)
                 {
@@ -571,7 +571,8 @@ namespace InkEmber
                     {
                         Vector3 corner = new Vector3((c & 1) == 0 ? -ex : ex, (c & 2) == 0 ? bottom : top, (c & 4) == 0 ? -ez : ez);
                         Vector3 v = cam.WorldToViewportPoint(corner);
-                        fits = v.z > 0f && v.x > 0.03f && v.x < right && v.y > 0.03f && v.y < 0.97f;
+                        // Clear of the page's command bar along the bottom and its banner and seals along the top.
+                        fits = v.z > 0f && v.x > 0.03f && v.x < right && v.y > 0.2f && v.y < 0.83f;
                     }
                     if (fits) far = mid; else near = mid;
                 }
@@ -583,7 +584,7 @@ namespace InkEmber
         }
 
         // ── Views from above and from the front ─────────────────
-        const float InsetSplit = 0.56f;          // the 3D view's share of the width; the trays get the rest
+        const float InsetSplit = 0.54f;          // the 3D view's share of the width; the trays get the rest
         const int PaperLayer = 31;               // the main view's paper and grain, which the insets leave out
         Camera topCam;
 
@@ -625,9 +626,11 @@ namespace InkEmber
         }
 
         // Titles and spot names for the view from above, then the trays.
+        // The page now paints the tray maps itself, in ink, beside the tower; Unity leaves that side bare.
+        const bool TrayMapsInUnity = false;
         void InsetLabels()
         {
-            if (!traysBeside) return;
+            if (!traysBeside || !TrayMapsInUnity) return;
             if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
             if (!ShowAbove)
             {
@@ -865,9 +868,11 @@ namespace InkEmber
             return tex;
         }
 
+        // The paper is a flat wash of the page's colour: the page lays its grain, vignette and painting over it.
+        const bool PaperImage = false;
         void FitBackground()
         {
-            if (paperInstance == null) return;
+            if (paperInstance == null || !PaperImage) { if (background != null) background.gameObject.SetActive(false); return; }
             if (background == null)
             {
                 var go = new GameObject("Paper");
@@ -1050,11 +1055,13 @@ namespace InkEmber
             return go;
         }
 
+        // The page's painting uses heavy sumi lines; every outline is drawn this much bolder.
+        const float InkWeight = 1.8f;
         static void Paint(Renderer r, Color colour, float outline)
         {
             r.GetPropertyBlock(block);
             block.SetColor("_Color", colour);
-            block.SetFloat("_Outline", outline);
+            block.SetFloat("_Outline", outline * InkWeight);
             r.SetPropertyBlock(block);
         }
 
