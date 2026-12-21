@@ -589,13 +589,15 @@ namespace InkEmber
 
         // From above takes the top of the right-hand part; the trays, one map each, take the rest.
         const float AboveShare = 0.44f;
+        // The page fades the canvas's outer edges into the paper: keep the small views clear of the fade.
+        const float EdgeX = 0.075f, EdgeY = 0.1f;
 
         void Insets(bool on)
         {
             if (topCam == null) topCam = MakeInset("From above");
             topCam.enabled = on;
             if (!on) return;
-            topCam.rect = new Rect(InsetSplit, 1f - AboveShare, 1f - InsetSplit, AboveShare);
+            topCam.rect = new Rect(InsetSplit, 1f - AboveShare, 1f - InsetSplit - EdgeX, AboveShare - EdgeY);
             float ex = width * Spot / 2f + 0.35f, ez = depth * Spot / 2f + 0.35f;
             float across = Mathf.Max(ex, ez);
             // It turns with the tower, so the front of the 3D view is the bottom of the view from above.
@@ -627,7 +629,7 @@ namespace InkEmber
             Caption(new Rect(px.x + 8f, Screen.height - px.y - px.height + 4f, px.width - 12f, 30f), "From above");
             for (int y = 0; y < depth; y++) InsetLabel(topCam, new Vector3(-ex - 0.4f, 0f, (y - (depth - 1) / 2f) * Spot), ((char)('A' + y)).ToString());
             for (int x = 0; x < width; x++) InsetLabel(topCam, new Vector3((x - (width - 1) / 2f) * Spot, 0f, -ez - 0.4f), (x + 1).ToString());
-            TrayMaps(new Rect(Screen.width * InsetSplit, Screen.height * AboveShare, Screen.width * (1f - InsetSplit), Screen.height * (1f - AboveShare)));
+            TrayMaps(new Rect(Screen.width * InsetSplit, Screen.height * AboveShare, Screen.width * (1f - InsetSplit - EdgeX), Screen.height * (1f - AboveShare - EdgeY)));
         }
 
         void Caption(Rect r, string text)
@@ -671,8 +673,8 @@ namespace InkEmber
             int n = height, cols = n <= 4 ? 2 : 3, rowsN = (n + cols - 1) / cols;
             float top = area.y + labelStyle.fontSize * 1.1f;
             float mapW = (area.width - 16f) / cols, mapH = (area.yMax - top - 6f) / rowsN;
-            float label = labelStyle.fontSize * 0.75f;
-            float side = Mathf.Min(mapW * 0.86f, mapH - label - 6f);
+            float label = Mathf.Max(12f, labelStyle.fontSize * 0.7f);
+            float side = Mathf.Min(mapW * 0.84f, mapH - label - 10f);
             if (side < 20f) return;
             int spots = width * depth, along = Mathf.Max(width, depth);
             float cell = side / along;
@@ -692,14 +694,14 @@ namespace InkEmber
             {
                 int c = k % cols, r = rowsN - 1 - k / cols;
                 float cx = area.x + 8f + mapW * (c + 0.5f);
-                float cy = top + mapH * r + label + (mapH - label) / 2f;
+                float cy = top + mapH * r + label + 4f + (mapH - label - 4f) / 2f;
                 // The tray: a faint square of paper-deep wash and its name.
                 GUI.color = new Color(Wood.r, Wood.g, Wood.b, 0.22f);
                 GUI.DrawTexture(new Rect(cx - side / 2f - 3f, cy - side / 2f - 3f, side + 6f, side + 6f), white);
                 labelStyle.fontSize = Mathf.Max(9, Mathf.RoundToInt(before * 0.55f));
                 labelStyle.normal.textColor = Ink;
                 GUI.color = was;
-                GUI.Label(new Rect(cx - side / 2f, cy - side / 2f - label - 3f, side, label), "Tray " + (k + 1), labelStyle);
+                GUI.Label(new Rect(cx - side / 2f, cy - side / 2f - label - 5f, side, label), "Tray " + (k + 1), labelStyle);
                 for (int spot = 0; spot < spots; spot++)
                 {
                     int x = spot % width, y = spot / width;
