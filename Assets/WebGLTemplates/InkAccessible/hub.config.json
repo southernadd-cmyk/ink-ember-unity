@@ -9,7 +9,7 @@
   "standalone": true,
   "profileSaves": 1,
   "hubs": {
-    "switch": false,
+    "switch": true,
     "benny": false
   },
   "achievements": [

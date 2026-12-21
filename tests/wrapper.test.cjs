@@ -441,7 +441,7 @@ test('puzzles: the chip lessons sit after Two at once and say which chip they te
 
 test('hub: the manifest declares every achievement the page can award, and puzzle master counts every puzzle', () => {
   const m = JSON.parse(fs.readFileSync(path.join(root, 'hub.config.json'), 'utf8'));
-  assert.equal(m.hubs.switch, false, 'not listed on the switch hub until a physical switch test');
+  assert.deepEqual(m.hubs, { switch: true, benny: false }, 'listed on the switch hub only');
   assert.deepEqual(m.achievements.map(a => a.id), W.CHALLENGES.map(c => c.hub));
   for (const a of m.achievements) assert.match(a.id, /^[a-z0-9_-]{1,80}$/);
   const pm = m.achievements.find(a => a.id === 'puzzle-master');
