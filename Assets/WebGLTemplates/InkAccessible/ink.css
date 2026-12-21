@@ -141,6 +141,25 @@ html.hc .btn.scan-hi { background: #fff; color: #000; }
 html.hc .btn.scan-hi::before { background: #000; border-color: #000; }
 html.hc #score::before { background: #fff; }
 
+/* The side panel: a hanging scroll over the edge of the painting, like a game menu. Paper on a dark
+   indigo mount, with wooden rollers top and bottom and a soft shadow on the painting behind. */
+#hang-bottom { display: none; }
+@media (min-width: 761px) and (min-height: 421px) {
+  #side::before { display: none; }
+  #side { flex: 0 0 17.5em; min-width: 0; align-self: center; max-height: calc(100% - 3em); overflow: visible;
+    margin: 0 0 0 -2.5em; padding: 1.3em 1.3em 1.1em; justify-content: flex-start; gap: 6px; z-index: 2;
+    background: linear-gradient(90deg, rgba(0,0,0,.05), transparent 8%, transparent 92%, rgba(0,0,0,.05)), #f8f3e6;
+    border-left: 9px solid #3d4b58; border-right: 9px solid #3d4b58;
+    box-shadow: 0 0 0 1px #2a333c, 0 14px 30px rgba(40,30,20,.28), 0 3px 8px rgba(40,30,20,.2); }
+  #side::after, #hang-bottom { content: ""; display: block; position: absolute; left: -22px; right: -22px; height: 16px; border-radius: 8px;
+    background: linear-gradient(#6b4a2b, #3e2914 60%, #2a1b0c); box-shadow: 0 4px 6px rgba(0,0,0,.25); pointer-events: none; }
+  #side::after { top: -14px; }
+  #hang-bottom { bottom: -14px; }
+  #screen-title { font-size: 1.9rem; border-bottom: 2px solid rgba(36,33,27,.18); padding-bottom: .15em; }
+  html.hc #side { background: #000; border-color: #fff; box-shadow: 0 0 0 2px #fff; }
+  html.hc #side::after, html.hc #hang-bottom { background: #fff; }
+}
+
 /* Narrow or short screens: stack, and allow scrolling. */
 @media (max-width: 760px), (max-height: 420px) {
   html, body { height: auto; }
