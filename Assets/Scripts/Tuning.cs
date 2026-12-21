@@ -28,9 +28,9 @@ namespace InkEmber
         public float relightTime = 0.45f;
         public float overlayFade = 0.25f;
         // The rival's pace, after the board has finished moving
-        public float rivalDelay = 1.5f;
-        public float rivalDelayAfterLine = 2.8f;
-        public float rivalStepDelay = 1.2f;
+        public float rivalDelay = 0.7f;         // playtest: 1.5s felt like dead time after the drop
+        public float rivalDelayAfterLine = 1.6f;
+        public float rivalStepDelay = 0.8f;
         // Layout
         public float boardHeight = 0.86f;       // share of the canvas height
         public float boardWidth = 0.94f;        // share of the canvas width, when no portrait

@@ -36,6 +36,8 @@
     <div class="seals"><span class="seal you"><small>YOU</small><b id="seal-you">0</b></span><span class="seal rival"><small>RIVAL</small><b id="seal-rival">0</b></span><span id="hud-note"></span></div>
   </div>
   <div id="trays" aria-hidden="true" hidden></div>
+  <!-- Read-outs (Describe board, Lines to watch) on paper for sighted players; #status says them aloud. -->
+  <div id="readout" aria-hidden="true" hidden></div>
   <main id="screen" aria-labelledby="screen-title">
     <div id="stage">
       <div id="canvas-box">
@@ -70,7 +72,9 @@ window.addEventListener('DOMContentLoaded', function () {
     frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
     codeUrl: 'Build/{{{ CODE_FILENAME }}}',
     streamingAssetsUrl: 'StreamingAssets',
-    companyName: 'Ink & Ember', productName: 'Ink & Ember', productVersion: '0.2'
+    companyName: 'Ink & Ember', productName: 'Ink & Ember', productVersion: '0.2',
+    // Unity's own error banner shows a raw stack trace: the page's message replaces it.
+    showBanner: function (message, type) { if (type === 'error') window.inkUnityFailed(String(message)); }
   };
   var loader = document.createElement('script');
   loader.src = 'Build/{{{ LOADER_FILENAME }}}';

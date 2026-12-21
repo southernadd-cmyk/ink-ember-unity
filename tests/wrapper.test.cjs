@@ -315,6 +315,22 @@ test('turning the tower, on the board', () => {
   d.window.close();
 });
 
+test('tray maps: Lines to watch marks them, and a click on a landing cell plays it', () => {
+  const { d, w, q, calls, unity, choice, push } = page();
+  w.inkUnityReady(unity);
+  choice('New game').click(); choice('The Regular').click(); choice('The steamer tower').click();
+  push(towerState({ wins: [5], threats: [6], gifts: [9] }));
+  choice('Lines to watch').click();
+  assert.equal(q('readout').hidden, false, 'the words show on the board');
+  assert.ok(q('trays').querySelector('.cell.win'), 'your line is marked');
+  assert.ok(q('trays').querySelector('.cell.threat'), 'the rival\'s line is marked');
+  assert.ok(q('trays').querySelector('.cell.gift'), 'the spot not to play under is marked');
+  q('trays').querySelector('[data-spot="6"]').click();
+  assert.deepEqual(calls.filter(c => c[0] === 'PlayMove').pop(), ['PlayMove', 'drop|plain|6|-1']);
+  assert.equal(q('readout').hidden, true, 'the words go once a move is made');
+  d.window.close();
+});
+
 test('reviewing a tower: a tray, then the stacks in a row', () => {
   const { d, w, q, unity, choice, push } = page();
   w.inkUnityReady(unity);

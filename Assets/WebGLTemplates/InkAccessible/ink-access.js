@@ -121,6 +121,7 @@
     if (save) store.write('match', save);
     if (!s.playerTurn) armed = 'plain';
     $('status').textContent = s.message;
+    if (before && before.owners.join() !== s.owners.join()) clearReadCard();   // a move was made: old words are stale
     if (current && current.board) { drawHud(); drawTrays(); }   // the seals and tray maps keep up on any board screen
     if (waiting) { waiting = false; armed = 'plain'; showPlay({ say: s.message }); return; }   // a new or restored game opens the board
     if (!current || !['play', 'row', 'target', 'line'].includes(current.id)) return;   // in the menu: the status line keeps up quietly
@@ -258,6 +259,13 @@
     for (const c of lit) lands.set(c, landingOf(c));
     const rowBand = scanSpots.length === w && scanSpots.every(c => Math.floor(c / w) === Math.floor(scanSpots[0] / w)) ? Math.floor(scanSpots[0] / w) : -1;
     const lastCell = game.lastColumn >= 0 && game.lastRow >= 0 ? game.lastRow * spots + game.lastColumn : -1;
+    // Lines to watch, on the trays: the cell a counter would land in for each listed spot.
+    const marks = new Map();
+    if (hintsShown) for (const [list, cls] of [[game.gifts, 'gift'], [game.threats, 'threat'], [game.wins, 'win']])
+      for (const c of list || []) { const z = landingOf(c); if (z >= 0) marks.set(z * spots + c, cls); }
+    const canPlay = yourTurn() && !game.choices.length && ['play', 'row'].includes(current.id);
+    box.classList.toggle('playable', canPlay);
+    const open = openSpots();
     const maps = [];
     for (let r = rowsN - 1; r >= 0; r--) for (let k = 0; k < cols; k++) {
       const z = r * cols + k;
@@ -271,7 +279,11 @@
         else cls.push(st === W.STEAM ? 'steam' : own === 1 ? 'you' : 'rival');
         if (lit.has(c)) cls.push(lands.get(c) === z ? 'lands' : 'lit');
         if (i === lastCell) cls.push('last');
-        cells += '<i class="' + cls.join(' ') + '"></i>';
+        if (marks.has(i)) cls.push(marks.get(i));
+        // Where a click plays: the cell a counter in this spot would land in.
+        const here = canPlay && open[c] && st === W.EMPTY && landingOf(c) === z;
+        if (here) cls.push('here');
+        cells += '<i class="' + cls.join(' ') + '"' + (here ? ' data-spot="' + c + '"' : '') + '></i>';
       }
       const band = rowBand >= 0 ? '<b class="band" style="--row:' + (d - 1 - rowBand) + '"></b>' : '';
       const letters = k === 0 ? '<span class="letters">' + [...Array(d).keys()].reverse().map(letter).map(t => '<em>' + t + '</em>').join('') + '</span>' : '';
@@ -281,11 +293,27 @@
     box.innerHTML = maps.join('');
   }
 
+  // A mouse or touch on a tray map: hovering a landing cell lights its spot in the tower, and a
+  // click plays it. Switch and keyboard players choose through the command bar as before.
+  $('trays').addEventListener('click', e => {
+    const cell = e.target.closest('[data-spot]');
+    if (cell) play(Number(cell.dataset.spot));
+  });
+  $('trays').addEventListener('pointerover', e => {
+    const cell = e.target.closest('[data-spot]');
+    if (!cell) return;
+    const c = Number(cell.dataset.spot);
+    send('HighlightColumn', c + '|' + (getComputedStyle(document.documentElement).getPropertyValue('--highlight').trim() || '#c8402f') + '|' + W.spotCode(game, c));
+    lastSentHighlight = null;
+  });
+  $('trays').addEventListener('pointerleave', () => { lastSentHighlight = null; sendHighlight(); });
+
   // ── Screens ───────────────────────────────────────────────
   // show({id, title, paragraphs, choices: [{id, label, speak?, act, disabled?}], board, keepId, say, redraw, focusId, status})
   let current = null;
   function show(spec) {
     const fresh = !spec.redraw;
+    if (fresh) clearReadCard();
     current = spec;
     $('columns').hidden = true;
     $('score').hidden = !spec.board;
@@ -445,8 +473,14 @@
   }
 
   // Words read out while the scan holds until they have been read.
-  function readOut(words) {
+  // On the board the words also open on a paper card over the tower, so sighted players see them;
+  // Lines to watch also marks the spots on the tray maps. Both go at the next screen or move.
+  let readCard = '', hintsShown = false;
+  function readOut(words, hints = false) {
     $('status').textContent = words;
+    readCard = current && current.board ? words : '';
+    hintsShown = hints && !!readCard;
+    showReadCard(); drawTrays();
     scanner.hold();
     speech.speak(words, () => scanner.release());
   }
@@ -455,7 +489,20 @@
     if (!game) return;
     readOut(W.boardWords(game) + (game.ended ? '' : yourTurn() ? ' Your turn.' : ' The rival\'s turn.'));
   }
-  function readHints() { if (game) readOut(W.hintWords(game)); }
+  function readHints() { if (game) readOut(W.hintWords(game), true); }
+  function showReadCard() {
+    const box = $('readout');
+    box.hidden = !readCard;
+    box.textContent = readCard;
+    $('app').classList.toggle('reading', !!readCard);
+    if (hintsShown) {
+      const key = document.createElement('p');
+      key.className = 'key';
+      key.innerHTML = '<i class="cell win"></i> your line &nbsp; <i class="cell threat"></i> block the rival &nbsp; <i class="cell gift"></i> don\'t play under';
+      box.append(key);
+    }
+  }
+  function clearReadCard() { if (readCard || hintsShown) { readCard = ''; hintsShown = false; showReadCard(); } }
 
   // Turning the tower, on the board: the tower stays in view and the tray maps stay beside it.
   // (Unity can still lay the trays out side by side, but the tray maps now show that all the time.)

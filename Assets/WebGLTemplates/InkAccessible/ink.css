@@ -148,7 +148,7 @@ html.hc #score::before { background: #fff; }
    how to play) are a framed paper card in the middle. */
 @font-face { font-family: "Yuji Syuku Ink"; src: url("YujiSyuku-ink.ttf") format("truetype"); font-display: swap; }
 :root { --display: "Yuji Syuku Ink", "Astloch", Georgia, serif; --sumi: #14110d; --washi: #f6efdd; }
-#wash, #hud, #trays { display: none; }
+#wash, #hud, #trays, #readout { display: none; }
 @media (min-width: 761px) and (min-height: 421px) {
   html, body { overflow: hidden; }
   body { background: #efe5cf; }
@@ -184,9 +184,20 @@ html.hc #score::before { background: #fff; }
     padding: .28em 1.3em .5em; color: var(--washi); font-size: clamp(1.8rem, 5.8vh, 3.4rem); line-height: 1.1;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 560 124' preserveAspectRatio='none'%3E%3Cpath d='M60 104C200 92 360 96 520 86' stroke='%23c0442c' stroke-width='12' fill='none' stroke-linecap='round'/%3E%3Cpath d='M10 64C80 26 250 14 400 20C480 24 540 34 552 52C544 76 480 90 390 94C250 100 100 100 16 84Z' fill='%2314110d'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
   #app.board #score { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  #app.board #status { top: calc(2.4vh + clamp(1.8rem, 5.8vh, 3.4rem) * 1.9); bottom: auto; font-size: .98rem; color: #2b261e; }
+  /* Under the banner, narrow enough to clear the seals, two lines at most: the full words are spoken,
+     and a long read-out opens on the paper card. */
+  #app.board #status { top: calc(2.4vh + clamp(1.8rem, 5.8vh, 3.4rem) * 1.9); bottom: auto; width: min(40em, 46vw); font-size: .95rem; line-height: 1.35; color: #2b261e;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  #app.board #readout:not([hidden]) { display: block; position: absolute; z-index: 3; left: 3vw; top: 22vh; width: min(32em, 46vw); max-height: 52vh; overflow: auto;
+    padding: 1em 1.3em; white-space: pre-line; font-size: .95rem; line-height: 1.45; color: var(--sumi);
+    background: rgba(246,239,221,.97); box-shadow: 0 0 0 4px var(--sumi), 0 10px 0 4px rgba(20,17,13,.22); }
+  #app.board.reading #status { clip: rect(0 0 0 0); clip-path: inset(50%); }
+  #readout .key { margin: .8em 0 0; font-weight: 700; font-size: .85rem; }
+  #readout .key .cell { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -.2em; }
   #app.board::after { content: ""; position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 21vh; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 190' preserveAspectRatio='none'%3E%3Cpath d='M-20 74C200 40 520 52 820 44C1120 36 1380 50 1630 30L1630 210L-20 210Z' fill='%2314110d'/%3E%3C/svg%3E") center / 100% 100% no-repeat; pointer-events: none; }
-  #app.board #body { position: absolute; z-index: 3; left: 2.6vw; bottom: 3.2vh; width: 17vw; max-height: 12vh; overflow: hidden; color: #d9cdb3; font-size: .84rem; line-height: 1.35; }
+  /* The screen's first paragraph only, whole: any others stay for screen readers. */
+  #app.board #body { position: absolute; z-index: 3; left: 2.6vw; bottom: 2.4vh; width: 18vw; height: 14vh; display: flex; flex-direction: column; justify-content: center; color: #d9cdb3; font-size: clamp(.72rem, 1.6vh, .86rem); line-height: 1.32; }
+  #app.board #body p:not(:first-child) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   #app.board #body p { margin: 0 0 .3em; }
   #app.board #body .note { color: #f2b9a8; font-style: normal; }
   #app.board #choices { position: absolute; z-index: 3; left: 21vw; right: 2.6vw; bottom: 0; height: 16vh; margin: 0;
@@ -228,6 +239,14 @@ html.hc #score::before { background: #fff; }
   .cell.lit { box-shadow: 0 0 0 3px rgba(192,68,44,.55); }
   .cell.empty.lit { height: 76%; background: transparent; box-shadow: inset 0 0 0 3px rgba(192,68,44,.45); }
   .cell.lands { height: 76%; background: rgba(224,82,58,.35); box-shadow: 0 0 0 4px #c0442c; }
+  .cell.win { height: 76%; background: transparent; box-shadow: inset 0 0 0 4px var(--sumi); outline: 3px dashed var(--sumi); outline-offset: 2px; }
+  .cell.threat { height: 76%; background: rgba(192,68,44,.25); box-shadow: inset 0 0 0 4px #c0442c; }
+  .cell.threat::after { content: "!"; position: absolute; inset: 0; display: grid; place-items: center; font: 800 .9rem var(--font); color: #c0442c; }
+  .cell.gift { height: 76%; background: repeating-linear-gradient(45deg, rgba(20,17,13,.35) 0 3px, transparent 3px 7px); box-shadow: inset 0 0 0 2px rgba(20,17,13,.5); }
+  #trays.playable { pointer-events: auto; }
+  #trays.playable .cell.here { cursor: pointer; }
+  #trays.playable .cell.here.empty:not(.lit):not(.lands):not(.win):not(.threat):not(.gift) { height: 76%; background: radial-gradient(circle, rgba(20,17,13,.22) 0 14%, transparent 15%); }
+  #trays.playable .cell.here:hover { height: 76%; background: rgba(224,82,58,.35); box-shadow: 0 0 0 4px #c0442c; }
   .cell.last::before { content: ""; position: absolute; inset: 38%; border-radius: 50%; background: var(--washi); }
   .letters, .numbers { position: absolute; display: flex; font-weight: 700; font-size: .78rem; color: var(--sumi); }
   .letters { left: -1.4em; top: 4%; bottom: 4%; flex-direction: column; justify-content: space-around; }
