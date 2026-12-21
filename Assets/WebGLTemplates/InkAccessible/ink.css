@@ -171,13 +171,15 @@ html.hc #score::before { background: #fff; }
   /* On the board. */
   #app.board #hud { display: block; position: absolute; z-index: 3; left: 2.6vw; top: 3vh; }
   .hud-title { margin: 0 0 .25em; font-family: var(--display); font-size: clamp(1.6rem, 4.6vh, 2.8rem); line-height: 1; color: var(--sumi); }
-  .seals { display: flex; align-items: center; gap: .8em; }
+  .seals { display: flex; flex-wrap: wrap; align-items: center; gap: .5em .8em; max-width: 13em; }
   .seal { display: flex; flex-direction: column; align-items: center; justify-content: center; width: clamp(54px, 8.4vh, 80px); aspect-ratio: 1; border-radius: 6px 4px 7px 3px; transform: rotate(-3deg); }
   .seal small { font-size: .62rem; letter-spacing: .12em; font-weight: 700; }
   .seal b { font-family: var(--display); font-weight: 400; font-size: clamp(1.5rem, 4vh, 2.3rem); line-height: 1; }
   .seal.you { background: var(--sumi); color: var(--washi); box-shadow: inset 0 0 0 3px var(--sumi), inset 0 0 0 5px var(--washi); }
   .seal.rival { background: #c0442c; color: #fbf3e4; transform: rotate(2deg); box-shadow: inset 0 0 0 3px #c0442c, inset 0 0 0 5px #fbf3e4; }
-  #hud-note { font-weight: 700; font-size: .9rem; color: #2b261e; max-width: 11em; line-height: 1.3; }
+  /* Under the seals, not beside them: beside them it ran into the status line under the banner. */
+  #hud-note { flex-basis: 100%; max-width: min(10em, 19vw); font-weight: 700; font-size: .9rem; color: #2b261e; line-height: 1.3; }
+  #hud-note:empty { display: none; }
 
   #app.board #side { position: static; transform: none; width: auto; max-height: none; overflow: visible; padding: 0; background: none; box-shadow: none; }
   #app.board #screen-title { position: absolute; z-index: 3; left: 50%; top: 2.4vh; transform: translateX(-50%); white-space: nowrap;
