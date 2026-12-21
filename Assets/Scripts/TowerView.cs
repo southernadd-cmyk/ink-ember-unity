@@ -583,17 +583,22 @@ namespace InkEmber
         }
 
         // ── Views from above and from the front ─────────────────
-        const float InsetSplit = 0.64f;          // the 3D view's share of the width
+        const float InsetSplit = 0.56f;          // the 3D view's share of the width; the trays get the rest
         const int PaperLayer = 31;               // the main view's paper and grain, which the insets leave out
         Camera topCam;
 
         // From above takes the top of the right-hand part; the trays, one map each, take the rest.
+        // The view from above is off: the trays show the same and more. It comes back with ShowAbove.
+        const bool ShowAbove = false;
         const float AboveShare = 0.44f;
         // The page fades the canvas's outer edges into the paper: keep the small views clear of the fade.
         const float EdgeX = 0.075f, EdgeY = 0.1f;
 
+        bool traysBeside;
         void Insets(bool on)
         {
+            traysBeside = on;
+            if (!ShowAbove) { if (topCam != null) topCam.enabled = false; return; }
             if (topCam == null) topCam = MakeInset("From above");
             topCam.enabled = on;
             if (!on) return;
@@ -622,8 +627,13 @@ namespace InkEmber
         // Titles and spot names for the view from above, then the trays.
         void InsetLabels()
         {
-            if (topCam == null || !topCam.enabled) return;
+            if (!traysBeside) return;
             if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
+            if (!ShowAbove)
+            {
+                TrayMaps(new Rect(Screen.width * InsetSplit, Screen.height * EdgeY * 0.6f, Screen.width * (1f - InsetSplit - EdgeX), Screen.height * (1f - EdgeY * 1.6f)));
+                return;
+            }
             float ex = width * Spot / 2f, ez = depth * Spot / 2f;
             Rect px = topCam.pixelRect;
             Caption(new Rect(px.x + 8f, Screen.height - px.y - px.height + 4f, px.width - 12f, 30f), "From above");
@@ -702,6 +712,14 @@ namespace InkEmber
                 labelStyle.normal.textColor = Ink;
                 GUI.color = was;
                 GUI.Label(new Rect(cx - side / 2f, cy - side / 2f - label - 5f, side, label), "Tray " + (k + 1), labelStyle);
+                // Row letters down the left of the left-hand maps; numbers under the bottom ones.
+                labelStyle.fontSize = Mathf.Max(9, Mathf.RoundToInt(before * 0.48f));
+                if (c == 0)
+                    for (int y = 0; y < depth; y++)
+                        GUI.Label(new Rect(cx - side / 2f - 22f, cy - (y - (depth - 1) / 2f) * cell - 9f, 16f, 18f), ((char)('A' + y)).ToString(), labelStyle);
+                if (k / cols == 0)
+                    for (int x = 0; x < width; x++)
+                        GUI.Label(new Rect(cx + (x - (width - 1) / 2f) * cell - 9f, cy + side / 2f + 3f, 18f, 16f), (x + 1).ToString(), labelStyle);
                 for (int spot = 0; spot < spots; spot++)
                 {
                     int x = spot % width, y = spot / width;
@@ -975,7 +993,7 @@ namespace InkEmber
             Vector2 size = labelStyle.CalcSize(new GUIContent(highlightLabel));
             float pad = labelStyle.fontSize * 0.45f;
             var r = new Rect(sp.x - size.x / 2f - pad, Screen.height - sp.y - size.y / 2f - pad * 0.4f, size.x + pad * 2f, size.y + pad * 0.8f);
-            float room = topCam != null && topCam.enabled ? Screen.width * InsetSplit : Screen.width;
+            float room = traysBeside ? Screen.width * InsetSplit : Screen.width;
             r.x = Mathf.Clamp(r.x, 4f, room - r.width - 4f);   // within the 3D view
             r.y = Mathf.Clamp(r.y, 4f, Screen.height - r.height - 4f);
             Color was = GUI.color;
