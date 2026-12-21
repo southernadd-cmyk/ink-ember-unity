@@ -296,6 +296,40 @@ static class Program
             Eq(s.Score[1], 1, "scored");
             Is(s.EventWords().Contains("through the tower, from A1 on tray 1 to D4 on tray 4"), s.EventWords());
         });
+        // Every one of the 13 directions a line can run in the tower, finished from each of its four
+        // cells that a counter can be dropped into. Walls hold the counters up, so no other line forms.
+        foreach (var dir in MatchState.Directions)
+        {
+            int dx = dir[0], dy = dir[1], dz = dir[2];
+            string kind = dz == 0 ? (dx != 0 && dy != 0 ? "flat diagonal" : "straight across a tray")
+                : dx == 0 && dy == 0 ? "straight up a stack" : dx != 0 && dy != 0 ? "corner to corner" : "diagonal up a side";
+            Test("a line " + kind + " (" + dx + "," + dy + "," + dz + "), finished from any end", () =>
+            {
+                int x0 = dx < 0 ? 3 : 0, y0 = dy < 0 ? 3 : 0;
+                var line = new int[4][];
+                for (int k = 0; k < 4; k++) line[k] = new[] { x0 + k * dx, y0 + k * dy, k * dz };
+                int tried = 0;
+                for (int last = 0; last < 4; last++)
+                {
+                    bool covered = false;          // another cell of the line sits above it in the same stack
+                    for (int k = 0; k < 4; k++)
+                        if (k != last && line[k][0] == line[last][0] && line[k][1] == line[last][1] && line[k][2] > line[last][2]) covered = true;
+                    if (covered) continue;
+                    var s = MatchState.Tower(4, 4, 4, 2);
+                    for (int k = 0; k < 4; k++) if (k != last) Put(s, line[k][0], line[k][1], line[k][2], Side.You);
+                    for (int k = 0; k < 4; k++)
+                        for (int z = 0; z < line[k][2]; z++)
+                            if (s.Cells[s.CellAt(line[k][0], line[k][1], z)].State == CellState.Empty) Put(s, line[k][0], line[k][1], z, Side.None, CellState.Wall);
+                    Play(s, Move.Drop(Chip.Plain, line[last][1] * 4 + line[last][0]));
+                    Eq(s.Cells[s.CellAt(line[last][0], line[last][1], line[last][2])].Owner, Side.You, "landed on tray " + (line[last][2] + 1));
+                    Eq(s.Score[(int)Side.You], 1, "lines scored when cell " + (last + 1) + " is dropped last");
+                    Eq(s.Score[(int)Side.Rival], 0, "rival lines");
+                    tried++;
+                }
+                Is(tried > 0, "no cell of the line could be dropped last");
+            });
+        }
+        Eq(MatchState.Directions.Length, 13, "directions in the tower");
         Test("a Chilli locks a neighbouring spot on the tray: 2 from a corner, 4 from the middle", () =>
         {
             var s = MatchState.New(new Dictionary<Chip, int> { { Chip.Chilli, 1 } }, null, Side.You, 5, 5, 3, 1, 5);
