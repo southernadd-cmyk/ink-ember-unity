@@ -89,8 +89,8 @@
     sendHighlight();
     drawTrays();
     $('scan-status').textContent = item ? item.label
-      : s.parked ? 'Parked. Press Enter to start scanning.'
-      : scan.mode === 'auto' ? 'Scanning' : 'Space to scan';
+      : s.parked ? 'Parked. Press your switch to start scanning.'
+      : scan.mode === 'auto' ? 'Waiting for highlight' : 'Press Next switch to scan';
   }
 
   // ── Unity ─────────────────────────────────────────────────
@@ -796,7 +796,7 @@
     const choices = [
       { id: 'auto', label: 'Auto scan: ' + (scan.mode === 'auto' ? 'On — one switch' : 'Off — two switches'), act: () => {
         scan.mode = scan.mode === 'auto' ? 'manual' : 'auto'; savePrefs(); hub.tellScan({ autoScan: scan.mode === 'auto' }); scanner.prefsChanged();
-        again('auto', scan.mode === 'auto' ? 'Auto scan on. One switch. The highlight moves by itself; Enter chooses.' : 'Auto scan off. Two switches. Space moves the highlight; Enter chooses.');
+        again('auto', scan.mode === 'auto' ? 'Auto scan on. One switch. Wait for the highlight and press your switch to choose.' : 'Auto scan off. Two switches. The Next switch moves the highlight; the Select switch chooses.');
       } },
       { id: 'speed', label: 'Scan speed: ' + secs + (secs === 1 ? ' second' : ' seconds'), act: () => {
         const next = secs % 5 + 1; scan.interval = next * 1000; savePrefs(); hub.tellScan({ scanInterval: scan.interval });
@@ -842,11 +842,12 @@
     ['Puzzles and achievements', ['Puzzles teach the game in order: make a line within one, two or three moves, whatever the Monk plays. Puzzles 5 and 6 teach Spark and Chilli. Hint helps; each puzzle has one answer.', 'Achievements are goals across your matches, like scoring a line through the pagoda or winning when your opponent started. Take back undoes your last move and your opponent\'s reply, except in puzzles.']],
     ['Pictures', ['The rivals are old Noh masks, and the hills behind the tower are a painting by Kano Motonobu. All are public domain, from The Metropolitan Museum of Art, New York.']],
     ['Two players', ['Choose A friend, on this device, to play each other. Ink plays black and Ember plays red; you take turns with the same switches. Choose who starts at the start of each game.']],
-    ['Your switches', ['One switch: the highlight moves by itself. Press Enter to choose. Space pauses the highlight, if the brake is on.', 'Two switches: Space moves the highlight and Enter chooses.']],
+    ['Your switches', []],
     ['The flat board', ['The flat board is classic four in a row with seven columns: a gentle start. Lines run across, up or diagonally.', 'Your counters are dark ink; the rival\'s are red. Stones are square and paler.']],
   ];
   function showHowTo(page, back, turned = false) {
-    const [title, paras] = HOW[page], next = (page + 1) % HOW.length;
+    const [title, body] = HOW[page], next = (page + 1) % HOW.length;
+    const paras = title === 'Your switches' ? [scan.mode === 'auto' ? 'Wait for the highlight, then press your switch to choose.' : 'The Next switch moves the highlight and the Select switch chooses. Hold Next to go back.'] : body;
     const read = title + '. ' + paras.join(' ');
     show({
       id: 'how', title: 'How to play: ' + title, paragraphs: paras, keepId: turned ? 'next' : null, say: read,
