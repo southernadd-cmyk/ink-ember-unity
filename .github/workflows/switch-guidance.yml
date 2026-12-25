@@ -1,0 +1,21 @@
+name: Switch guidance
+on:
+  pull_request:
+    paths:
+      - 'Assets/WebGLTemplates/InkAccessible/**'
+      - 'tests/**'
+      - 'package*.json'
+      - '.github/workflows/switch-guidance.yml'
+permissions:
+  contents: read
+jobs:
+  wrapper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test

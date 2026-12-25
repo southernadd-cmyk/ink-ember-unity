@@ -448,3 +448,31 @@ test('hub: the manifest declares every achievement the page can award, and puzzl
   assert.deepEqual(pm.progress, { event: 'puzzle-solved', target: W.PUZZLES.length });
   assert.equal(W.CHALLENGES.find(c => c.hub === 'puzzle-master').progress, 'puzzle-solved');
 });
+
+test('how to play describes only the selected physical switch mode', () => {
+  const { d, q, choice } = page();
+  try {
+    for (const auto of [true, false]) {
+      choice('Settings').click();
+      const toggle = [...q('choices').children].find(b => b.textContent.startsWith('Auto scan:'));
+      assert.ok(toggle);
+      if (toggle.textContent.includes('On') !== auto) toggle.click();
+      choice('Back').click();
+      choice('How to play').click();
+      for (let i = 0; i < 12 && !q('screen-title').textContent.includes('Your switches'); i++) {
+        [...q('choices').children].find(b => b.textContent.startsWith('Next page:')).click();
+      }
+      assert.match(q('screen-title').textContent, /Your switches/);
+      const text = q('body').textContent;
+      assert.doesNotMatch(text, /\b(Space|Enter)\b/);
+      if (auto) {
+        assert.match(text, /press your switch/i);
+        assert.doesNotMatch(text, /Next switch|Select switch/);
+      } else {
+        assert.match(text, /Next switch/);
+        assert.match(text, /Select switch/);
+      }
+      choice('Back').click();
+    }
+  } finally { d.window.close(); }
+});
