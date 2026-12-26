@@ -307,3 +307,70 @@ html.hc #score::before { background: #fff; }
   #unity-canvas, #columns { width: 100%; }
   #side { flex: 1 1 auto; min-width: 0; }
 }
+
+/* Non-WebGL presentation: use the same state and controls on a paper layout, with readable
+   floor maps and a compact command panel. At narrow/zoomed sizes the document can reflow. */
+#board-2d[hidden], #unity-canvas[hidden] { display: none !important; }
+#app.fallback.board #hud, #app.fallback.board #rival, #app.fallback.board #wash,
+#app.fallback.board::after, #app.fallback #trays { display: none !important; }
+html:has(#app.fallback.board), body:has(#app.fallback.board) { overflow: auto; }
+#app.fallback.board { height: auto; min-height: 100%; padding: clamp(8px, 2vw, 20px); gap: 8px; background: var(--paper); }
+#app.fallback.board #screen { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(8px, 2vw, 20px); align-items: start; }
+#app.fallback.board #stage { position: static; display: block; container-type: normal; min-width: 0; }
+#app.fallback.board #canvas-box { position: static; display: block; }
+#app.fallback.board #side { position: static; display: flex; flex-direction: column; transform: none; width: auto; max-height: none; overflow: visible; padding: 0; background: none; box-shadow: none; min-width: 0; }
+#app.fallback.board #screen-title, #app.fallback.board #score, #app.fallback.board #body,
+#app.fallback.board #body p, #app.fallback.board #choices, #app.fallback.board #hand,
+#app.fallback.board #status, #app.fallback.board #readout:not([hidden]) {
+  position: static; width: auto; height: auto; max-height: none; transform: none; clip: auto; clip-path: none;
+  white-space: normal; color: var(--ink); background: none; overflow: visible; text-shadow: none;
+}
+#app.fallback.board #screen-title { font-size: clamp(1.35rem, 4vw, 2rem); padding: 0; }
+#app.fallback.board #score { font: 700 1rem var(--font); margin: 0; }
+#app.fallback.board #body { font-size: .9rem; line-height: 1.35; color: var(--ink); display: block; }
+#app.fallback.board #body p { margin: 0 0 .25em; }
+#app.fallback.board #body .note { color: var(--ink); }
+#app.fallback.board #hand:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; }
+#app.fallback.board #hand .tile { width: auto; flex: 1; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); box-shadow: none; min-height: 44px; }
+#app.fallback.board #hand .tile svg { width: 1.5em; }
+#app.fallback.board #hand .tile[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+#app.fallback.board #hand .tile.scan-hi { outline: 3px solid var(--highlight); outline-offset: 1px; box-shadow: inset 0 0 0 2px var(--ink); }
+#app.fallback.board #choices { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none !important; gap: 6px; margin: 4px 0; }
+#app.fallback.board #choices .btn, #app.fallback.board #choices .btn.pri {
+  position: relative; margin: 0; padding: .45em .5em; border: 2px solid var(--ink); border-radius: 5px;
+  width: auto; height: auto; min-height: 44px; display: block; font: 700 .9rem/1.25 var(--font);
+  color: var(--ink); background: var(--paper); text-align: left; overflow-wrap: anywhere;
+}
+#app.fallback.board #choices .btn::before, #app.fallback.board #choices .btn::after,
+#app.fallback.board #choices .btn.pri::before, #app.fallback.board #choices .btn.pri::after { content: none; }
+#app.fallback.board #choices .btn.scan-hi, #app.fallback.board #choices .btn.pri.scan-hi {
+  color: var(--paper); background: var(--ink); outline: 3px solid var(--highlight); outline-offset: 1px;
+}
+#app.fallback.board #status { display: block; text-align: left; font: 600 .9rem/1.35 var(--font); padding: .55em; border: 2px solid var(--ink); margin: 0; }
+#app.fallback.board #readout:not([hidden]) { grid-row: 3; white-space: pre-line; padding: .55em; border: 2px solid var(--ink); }
+#board-2d { display: grid; grid-template-columns: repeat(var(--floor-count, 2), minmax(0, 1fr)); gap: 8px; align-content: start; }
+#board-2d.flat { grid-template-columns: minmax(0, 1fr); max-width: 24rem; margin-inline: auto; }
+.flat-floor { min-width: 0; border: 2px solid var(--ink); border-radius: 4px; padding: 5px; background: var(--paper); }
+.flat-floor h2 { font: 700 .9rem/1.25 var(--font); margin: 0 0 4px; }
+.flat-grid { display: grid; grid-template-columns: minmax(1ch, .55fr) repeat(var(--width), minmax(0, 1fr)); gap: 2px; align-items: center; }
+.flat-axis { font: 700 .78rem/1 var(--font); text-align: center; }
+.flat-cell { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid var(--ink); border-radius: 50%; min-width: 0; position: relative; font: 700 clamp(9px, 1.5vw, 18px)/1 var(--font); }
+.flat-cell.empty { border-style: dashed; background: var(--paper); }
+.flat-cell.ink { background: #26231d; color: #fff; }
+.flat-cell.ember { background: #ad3526; color: #fff; }
+.flat-cell.solid { border-radius: 2px; box-shadow: inset 0 0 0 2px #fff; }
+.flat-cell.lit { outline: 2px dashed var(--highlight); outline-offset: -2px; }
+.flat-cell.landing { outline: 3px double var(--ink); outline-offset: -4px; background: var(--paper-deep); }
+.flat-cell.locked { border: 3px dotted var(--ink); }
+.flat-cell.last { border: 3px solid #fff; outline: 2px solid var(--ink); outline-offset: -1px; }
+.flat-key { grid-column: 1 / -1; font: 600 .8rem/1.4 var(--font); margin: 0; }
+html.hc .flat-cell.ink, html.hc .flat-cell.ember { background: #000; border-color: #fff; color: #fff; }
+html.hc .flat-cell.ember { border-style: double; border-width: 3px; }
+@media (max-width: 650px) {
+  #app.fallback.board #screen { grid-template-columns: minmax(0, 1fr); }
+  #board-2d { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 360px) {
+  #app.fallback.board #choices { grid-template-columns: minmax(0, 1fr); }
+}
+#app.fallback.board #side::before, #app.fallback.board #side::after { display: none; }

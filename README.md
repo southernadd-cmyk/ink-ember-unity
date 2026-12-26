@@ -44,3 +44,26 @@ Install Node.js, then run `npm install` and `npm test` in this folder. The tests
 ## Privacy and save behaviour
 
 This slice does not save progress. The exit action asks for confirmation and attempts a `closeApp` message when embedded with an identifiable parent; it is not verified against either hub. Browser speech is optional and may be unavailable. No account or analytics are built into the game.
+
+## Playing without WebGL
+
+The published browser build now has a 2D presentation if the browser cannot start Unity's
+WebGL renderer. It uses the same C# match controller, rules, rivals, chip mechanics, nine
+puzzles and save format as the 3D build, compiled separately to browser WebAssembly.
+The HTML switch choices, floor/column review, achievements and profile storage are shared;
+the fixed 2D floor maps replace the rotating tower (no gameplay choices are removed).
+A browser still needs WebAssembly support. This is not a substitute for physical-switch,
+screen-reader or full Unity hardware testing.
+
+CI builds and tests the fallback and packages its files under `fallback/` in the Unity
+Web build. To include it in a local Unity Web export, install the .NET 8 SDK and run:
+
+```sh
+dotnet workload install wasm-experimental --skip-manifest-update
+dotnet publish Browser2D -c Release
+# Copy the contents of Browser2D/bin/Release/net8.0/browser-wasm/AppBundle/
+# into build/WebGL/fallback/ before serving or publishing the Unity build.
+```
+
+The real no-WebGL Chromium regression, independent of Unity installation, runs after
+building the fallback: `npm ci && npx playwright install chromium && node tests/browser-2d.mjs`.

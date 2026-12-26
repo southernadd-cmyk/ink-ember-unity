@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'Assets/WebGLTemplates/InkAccessible/**'
+      - 'Assets/Scripts/**'
+      - 'Browser2D/**'
+      - '.github/workflows/unity-web.yml'
       - 'tests/**'
       - 'package*.json'
       - '.github/workflows/switch-guidance.yml'
@@ -19,3 +22,20 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm test
+  browser-2d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: dotnet run --project RulesTests -c Release
+      - run: dotnet workload install wasm-experimental --skip-manifest-update
+      - run: dotnet publish Browser2D -c Release
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/browser-2d.mjs

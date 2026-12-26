@@ -66,6 +66,7 @@
     <div id="stage">
       <div id="canvas-box">
         <canvas id="unity-canvas" width="1024" height="720" tabindex="-1" role="img" aria-label="The illustrated board. Describe board reads it in words."></canvas>
+        <div id="board-2d" hidden role="img" aria-label="Two-dimensional board. Choose Describe board to read the position in words."></div>
         <p id="load" aria-live="polite">Loading the board…</p>
       </div>
       <div id="columns" role="group" aria-label="Choose a column" hidden></div>
@@ -90,28 +91,15 @@
 <script src="ink-words.js"></script>
 <script src="ink-access.js"></script>
 <script>
-// Unity's loader. The game reports its state through window.inkGameState (Assets/Plugins/WebGL/InkBridge.jslib).
-window.addEventListener('DOMContentLoaded', function () {
-  var config = {
-    dataUrl: 'Build/{{{ DATA_FILENAME }}}',
-    frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
-    codeUrl: 'Build/{{{ CODE_FILENAME }}}',
-    streamingAssetsUrl: 'StreamingAssets',
-    companyName: 'Ink & Ember', productName: 'Ink & Ember', productVersion: '0.2',
-    // Unity's own error banner shows a raw stack trace: the page's message replaces it.
-    showBanner: function (message, type) { if (type === 'error') window.inkUnityFailed(String(message)); }
-  };
-  var loader = document.createElement('script');
-  loader.src = 'Build/{{{ LOADER_FILENAME }}}';
-  loader.onload = function () {
-    createUnityInstance(document.querySelector('#unity-canvas'), config, function (progress) {
-      window.inkUnityProgress(progress);
-    }).then(function (instance) { window.inkUnityReady(instance); })
-      .catch(function (error) { window.inkUnityFailed(String(error)); });
-  };
-  loader.onerror = function () { window.inkUnityFailed('The game loader could not be loaded.'); };
-  document.body.appendChild(loader);
-});
+window.inkBuildConfig = {
+  dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+  frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+  codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+  streamingAssetsUrl: 'StreamingAssets',
+  companyName: 'Ink & Ember', productName: 'Ink & Ember', productVersion: '0.2'
+};
+window.inkLoaderSrc = 'Build/{{{ LOADER_FILENAME }}}';
 </script>
+<script src="board-loader.js"></script>
 </body>
 </html>
