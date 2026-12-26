@@ -21,3 +21,8 @@ RulesTests/obj/
 /Assets/Generated/
 /Assets/Generated.meta
 /parked/
+
+# Portable browser host output is generated, not committed.
+!Browser2D/Browser2D.csproj
+Browser2D/bin/
+Browser2D/obj/

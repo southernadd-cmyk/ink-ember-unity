@@ -25,13 +25,15 @@ concurrency:
 jobs:
   # The rules engine and rival AI, tested without Unity (RulesTests/), and the page's own tests.
   rules-tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: |
+            8.0.x
+            10.0.x
       - name: Rules engine tests
         run: dotnet run --project RulesTests -c Release
       - uses: actions/setup-node@v4
@@ -39,6 +41,21 @@ jobs:
           node-version: '22'
       - name: Page tests
         run: npm ci && npm test
+      - name: Build the same match engine for browsers without WebGL
+        working-directory: Browser2D
+        run: |
+          dotnet workload install wasm-tools --skip-manifest-update
+          dotnet publish -c Release
+          test -f bin/Release/net10.0/browser-wasm/AppBundle/_framework/dotnet.js
+      - name: Test the real 2D browser entry point
+        run: |
+          npx playwright install --with-deps chromium
+          node tests/browser-2d.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ink-ember-browser-2d
+          path: Browser2D/bin/Release/net10.0/browser-wasm/AppBundle/
+          if-no-files-found: error
 
   web-build:
     needs: rules-tests
@@ -83,6 +100,16 @@ jobs:
       - name: Fix build file ownership
         run: sudo chown -R "$(id -u):$(id -g)" build && ls -la build/WebGL
 
+      - name: Add the tested 2D fallback to the same Pages build
+        uses: actions/download-artifact@v4
+        with:
+          name: ink-ember-browser-2d
+          path: build/WebGL/fallback/
+      - name: Verify the combined artifact
+        run: |
+          test -f build/WebGL/board-loader.js
+          test -f build/WebGL/fallback/main.js
+          test -f build/WebGL/fallback/_framework/dotnet.js
       - name: Upload Web build
         uses: actions/upload-artifact@v4
         with:

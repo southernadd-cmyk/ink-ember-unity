@@ -83,7 +83,7 @@
   function drawHighlight(s) {
     for (const el of document.querySelectorAll('.scan-hi, .scan-paused')) el.classList.remove('scan-hi', 'scan-paused');
     const item = s.items[s.index];
-    if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); }
+    if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); if (fallback && item.el.scrollIntoView) item.el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     scanSpots = item && item.spots ? item.spots : [];
     scanMark = item && item.mark ? item.mark : '';
     sendHighlight();
@@ -94,7 +94,7 @@
   }
 
   // ── Unity ─────────────────────────────────────────────────
-  let unity = null, game = null, failed = null;
+  let unity = null, game = null, failed = null, fallback = false;
   let active = false;      // a match is being played this visit: only then are Unity's states saved
   let paused = false;
   function send(method, arg) { if (unity) { try { unity.SendMessage('GameController', method, arg === undefined ? '' : String(arg)); } catch (_) {} } }
@@ -110,10 +110,22 @@
   window.inkUnityProgress = p => { $('load').textContent = 'Loading the board: ' + Math.round(p * 100) + '%'; };
   window.inkUnityFailed = error => {
     failed = error; $('load').textContent = 'The board could not be loaded.';
+    const interrupted = !!unity; unity = null; active = false; waiting = false;
+    if (interrupted) { showMain(); return; }
     if (current && current.id === 'main') showMain(null, true);
+    if (current && current.id === 'puzzles') showPuzzles();
+  };
+  window.inkFallbackLoading = () => {
+    $('load').textContent = 'Loading the 2D board…';
+  };
+  window.inkFallbackReady = instance => {
+    fallback = true;
+    $('app').classList.add('fallback');
+    $('unity-canvas').hidden = true;
+    window.inkUnityReady(instance);
   };
   window.inkUnityReady = instance => {
-    unity = instance; $('load').hidden = true;
+    unity = instance; failed = null; $('load').hidden = true;
     lastSentHighlight = null; sendHighlight();
     send('SetReducedMotion', reducedMotion() ? '1' : '0');
     send('RequestState');
@@ -269,6 +281,7 @@
   // Hidden from screen readers: Describe board says the same in words.
   const KANJI = ['一', '二', '三', '四', '五', '六', '七', '八'];
   function drawTrays() {
+    if (fallback) { $('trays').hidden = true; drawFallbackBoard(); return; }
     const box = $('trays');
     const on = !!current && current.board && tower() && !!game;
     box.hidden = !on;
@@ -313,6 +326,64 @@
       maps.push('<div class="tray"><p>Floor ' + (z + 1) + '</p><div class="map" style="--d:' + d + '"><span class="kanji">' + (KANJI[z] || '') + '</span>' + band + cells + letters + numbers + '</div></div>');
     }
     box.innerHTML = maps.join('');
+  }
+
+  // The 2D view is just another rendering of the engine's PublicState, never a second rules
+  // engine. Keep the existing switch choices, move validation, hints, saves and speech.
+  function drawFallbackBoard() {
+    const box = $('board-2d');
+    const visible = !!game && !!current && !!current.board;
+    box.hidden = !visible;
+    if (!visible) return;
+    const isTower = tower(), floors = isTower ? game.rows : 1;
+    const rows = isTower ? game.depth : game.rows;
+    const lit = new Set(scanSpots), maps = [];
+    const hint = new Map();
+    if (hintsShown) for (const [spots, symbol] of [[game.gifts, '×'], [game.threats, '!'], [game.wins, '+']])
+      for (const c of spots || []) hint.set(c, symbol);
+    box.classList.toggle('flat', !isTower);
+    box.style.setProperty('--floor-count', floors > 4 ? 3 : 2);
+    for (let z = floors - 1; z >= 0; z--) {
+      const floor = document.createElement('section');
+      floor.className = 'flat-floor';
+      const title = document.createElement('h2');
+      title.textContent = isTower ? 'Floor ' + (z + 1) : 'Flat board';
+      const grid = document.createElement('div');
+      grid.className = 'flat-grid';
+      grid.style.setProperty('--width', game.width);
+      const add = (text, className, label) => {
+        const d = document.createElement('span');
+        d.className = className; d.textContent = text;
+        if (label) d.title = label;
+        grid.append(d); return d;
+      };
+      add('', 'flat-axis');
+      for (let x = 0; x < game.width; x++) add(x + 1, 'flat-axis');
+      for (let y = rows - 1; y >= 0; y--) {
+        add(isTower ? letter(y) : y + 1, 'flat-axis');
+        for (let x = 0; x < game.width; x++) {
+          const c = isTower ? y * game.width + x : x;
+          const level = isTower ? z : y, i = level * game.columns + c;
+          const st = game.states[i], own = game.owners[i], chip = W.CHIPS[game.chips[i]];
+          const landing = landingOf(c) === level;
+          let symbol = st === W.EMPTY ? '·' : own === 1 ? 'I' : 'E';
+          if (st === W.STEAM) symbol += '~';
+          else if (st !== W.EMPTY && chip && chip.id !== 'plain') symbol += chip.name.slice(0, 1);
+          if (landing && hint.has(c)) symbol = hint.get(c);
+          const cls = ['flat-cell', st === W.EMPTY ? 'empty' : own === 1 ? 'ink' : 'ember'];
+          if (st === W.STONE || st === W.WALL) cls.push('solid');
+          if (lit.has(c)) cls.push(landing ? 'landing' : 'lit');
+          if (landing && game.lockedColumn === c) cls.push('locked');
+          if (i === game.lastRow * game.columns + game.lastColumn && game.lastColumn >= 0) cls.push('last');
+          add(symbol, cls.join(' '), W.spotCode(game, c) + ', ' + (st === W.EMPTY ? 'empty' : (own === 1 ? 'Ink' : 'Ember') + (st === W.STONE ? ' stone' : ' counter') + (chip && chip.id !== 'plain' ? ', ' + chip.name : '')));
+        }
+      }
+      floor.append(title, grid); maps.push(floor);
+    }
+    const legend = document.createElement('p');
+    legend.className = 'flat-key';
+    legend.textContent = (twoPlayer() ? 'I = Ink · E = Ember' : 'I = You (Ink) · E = Rival (Ember)') + ' · square = scored stone · C = Chilli · S = Spark · outlined cell = scan choice';
+    box.replaceChildren(...maps, legend);
   }
 
   // A mouse or touch on a tray map: hovering a landing cell lights its spot in the tower, and a
@@ -399,9 +470,9 @@
     const choices = [];
     const solved = W.PUZZLES.filter(p => has('puzzles', p.id)).length;
     choices.push({ id: 'puzzles', label: solved === 0 ? 'Puzzles: learn to play' : 'Puzzles · ' + solved + ' of ' + W.PUZZLES.length + ' solved', act: () => showPuzzles() });
-    if (saved) choices.push({ id: 'continue', label: ready ? 'Continue game' : 'Continue game (loading…)', disabled: !ready, act: continueGame });
+    if (saved) choices.push({ id: 'continue', label: ready ? 'Continue game' : failed ? 'Continue game (unavailable)' : 'Continue game (loading…)', disabled: !ready, act: continueGame });
     const play = 'Play vs. Tea Room Staff';
-    choices.push({ id: 'new', label: !ready ? play + ' (loading…)' : newArmed ? play + ': choose again to replace your saved game' : play, disabled: !ready, act: () => {
+    choices.push({ id: 'new', label: !ready ? play + (failed ? ' (unavailable)' : ' (loading…)') : newArmed ? play + ': choose again to replace your saved game' : play, disabled: !ready, act: () => {
       if (saved && !newArmed) { newArmed = true; showMain('new', true, 'A new game replaces your saved game. Choose ' + play + ' again to start, or anything else to keep it.'); return; }
       newGame();
     } });
@@ -415,6 +486,7 @@
     if (solved === 0) paras.push({ text: 'New here? The puzzles teach the game, and its two chips, one move at a time.', className: 'note' });
     if (failed) paras.push({ text: 'The board could not be loaded on this device. ' + failed, className: 'note' });
     else if (!ready) paras.push({ text: 'The board is loading. You can look at How to play and Settings meanwhile.', className: 'note' });
+    else if (fallback) paras.push({ text: 'Using the 2D board. The same game and puzzles are available without 3D graphics.', className: 'note' });
     if (saved) paras.push({ text: 'You have a game in progress against ' + saved.rivalName + ': lines, you ' + saved.playerScore + ', rival ' + saved.rivalScore + '.', className: 'note' });
     show({ id: 'main', title: 'Ink & Ember', paragraphs: paras, choices, keepId, redraw, focusId: redraw ? keepId : null, say: redraw && say === 'Ink and Ember. Main menu.' ? null : say });
   }
@@ -510,7 +582,7 @@
     if (mine) choices.push({ id: 'hints', label: 'Lines to watch', act: readHints });
     if (mine && inPuzzle()) choices.push({ id: 'hint', label: 'Hint', act: () => readOut(game.puzzleHint) });
     if (mine && !inPuzzle() && history.length >= 2) choices.push({ id: 'undo', label: 'Take back', speak: twoPlayer() ? 'Take back the last move.' : 'Take back your last move, and ' + rival + '\'s reply.', act: takeBack });
-    if (tower()) choices.push({ id: 'view', label: 'Turn the tower', act: () => showView() });
+    if (tower() && !fallback) choices.push({ id: 'view', label: 'Turn the tower', act: () => showView() });
     choices.push(
       { id: 'describe', label: 'Describe board', act: describeBoard },
       { id: 'repeat', label: 'Repeat last message', act: () => speech.speak(game ? game.message : '') },
@@ -644,7 +716,7 @@
     choices.push({ id: 'back', label: 'Back', act: () => showMain('puzzles') });
     const done = W.PUZZLES.filter(p => has('puzzles', p.id)).length;
     show({ id: 'puzzles', title: 'Puzzles', keepId, say: 'Puzzles. ' + done + ' of ' + W.PUZZLES.length + ' solved.',
-      paragraphs: ['Learn the game one idea at a time, in order. Each is a set position on the garden pagoda: make a line within the moves given, whatever The Monk plays. Each has one answer, and Hint helps.', 'Puzzles 5 and 6 teach the two chips, Spark and Chilli.', done + ' of ' + W.PUZZLES.length + ' solved.'],
+      paragraphs: ['Learn the game one idea at a time, in order. Each is a set position on the garden pagoda: make a line within the moves given, whatever The Monk plays. Each has one answer, and Hint helps.', 'Puzzles 5 and 6 teach the two chips, Spark and Chilli.', done + ' of ' + W.PUZZLES.length + ' solved.', failed ? 'The board is unavailable on this device.' : !unity ? 'The board is loading.' : fallback ? 'Using the 2D board.' : ''],
       choices });
   }
   const earned = c => has('challenges', c.id) || hubUnlocked.has(c.hub);

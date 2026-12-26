@@ -3,20 +3,33 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using InkEmber.Rules;
+#if !INK_BROWSER_2D
 using UnityEngine;
+#endif
 
 namespace InkEmber
 {
     // The Unity side of a match: shows the board (TowerView) and runs the rival. The rules are in
     // Rules/InkRules.cs and the rival's play in Rules/InkAI.cs; the web page drives the player's
     // moves with SendMessage and reads every change through inkGameState.
-    public sealed class InkGame : MonoBehaviour
+    public sealed partial class InkGame
+#if !INK_BROWSER_2D
+        : MonoBehaviour
+#endif
     {
         // Set in the generated scene (Assets/Editor/BuildWeb.cs), so the build includes the Ink shaders.
+#if !INK_BROWSER_2D
         public Material washMaterial, glowMaterial, paperMaterial, blotMaterial, grainMaterial;
+#endif
 
         private MatchState match;
+#if INK_BROWSER_2D
+        private BrowserView view;
+        private float Now => (float)browserClock.Elapsed.TotalSeconds;
+#else
         private TowerView view;
+        private float Now => Time.realtimeSinceStartup;
+#endif
         private RivalStyle rival = RivalStyle.Regular;
         private string board = "tower4";
         private System.Random rng = new System.Random();
@@ -52,7 +65,7 @@ namespace InkEmber
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void InkStateChanged(string json);
 #endif
-        [Serializable] private sealed class PublicState
+        [Serializable] internal sealed class PublicState
         {
             public int columns, rows, width, depth, target, playerScore, rivalScore;   // columns: spots (width × depth); rows: trays
             public string board, view;         // "tower4", "tower5" or "flat"; "tower", "trays" or "flat"
@@ -82,9 +95,13 @@ namespace InkEmber
         {
             if (view == null)
             {
+#if INK_BROWSER_2D
+                view = new BrowserView();
+#else
                 view = gameObject.AddComponent<TowerView>();
                 view.wash = washMaterial; view.glow = glowMaterial; view.paper = paperMaterial;
                 view.blot = blotMaterial; view.grain = grainMaterial;
+#endif
             }
             if (match == null) { NewMatch(RivalStyle.Regular, board); view.Show(match, true); }
         }
@@ -265,23 +282,30 @@ namespace InkEmber
                 int spot;
                 if (int.TryParse(part, out spot) && spot >= 0 && spot < match.Columns) spots.Add(spot);
             }
+#if !INK_BROWSER_2D
             Color colour = new Color(1f, 0.82f, 0.25f), parsed;
             if (parts.Length > 1 && ColorUtility.TryParseHtmlString(parts[1], out parsed)) colour = parsed;
             view.Highlight(spots, colour, parts.Length > 2 ? parts[2] : "");
+#endif
+            // The HTML fallback marks scan choices in its own board renderer.
         }
 
         // "left" or "right": turn the tower a quarter.
         public void TurnView(string value)
         {
+#if !INK_BROWSER_2D
             view.Turn(value == "left" ? -1 : 1);
             Publish();
+#endif
         }
 
         // "tower" or "trays" (side by side).
         public void SetView(string value)
         {
+#if !INK_BROWSER_2D
             view.SetMode(value == "trays" ? TowerView.Mode.Trays : TowerView.Mode.Tower);
             Publish();
+#endif
         }
 
         // "1": fades instead of falling, bouncing and stamping.
@@ -323,17 +347,17 @@ namespace InkEmber
             // Long enough to see the rival's turn coming; longer after a line, so it can be read.
             float delay = justScored ? view.tuning.rivalDelayAfterLine : view.tuning.rivalDelay;
             justScored = false;
-            float start = Time.realtimeSinceStartup;
-            while (view.Busy || Time.realtimeSinceStartup - start < delay) yield return null;
+            float start = Now;
+            while (view.Busy || Now - start < delay) yield return null;
             while (!match.Ended && match.Turn == Side.Rival)
             {
                 while (paused) yield return null;
                 // Think a little each frame, so the board keeps moving while the rival thinks.
                 var thinker = new InkAI.Thinker(match, rival, rng);
-                float frame = Time.realtimeSinceStartup;
+                float frame = Now;
                 while (!thinker.Step())
                 {
-                    if (Time.realtimeSinceStartup - frame > 0.012f) { yield return null; frame = Time.realtimeSinceStartup; }
+                    if (Now - frame > 0.012f) { yield return null; frame = Now; }
                 }
                 Move m = thinker.Result;
                 if (m == null || !match.Apply(m)) break;
@@ -342,8 +366,8 @@ namespace InkEmber
                 if (!match.Ended && match.Turn == Side.Rival)
                 {
                     Publish();
-                    float wait = Time.realtimeSinceStartup;
-                    while (view.Busy || Time.realtimeSinceStartup - wait < view.tuning.rivalStepDelay) yield return null;
+                    float wait = Now;
+                    while (view.Busy || Now - wait < view.tuning.rivalStepDelay) yield return null;
                 }
             }
             rivalThinking = false;
@@ -401,7 +425,9 @@ namespace InkEmber
             foreach (ChipInfo info in Chips.All)
                 if (info.Chip != Chip.Plain && match.Charges[(int)me][(int)info.Chip] > 0) { ids.Add(info.Id); charges.Add(match.Charges[(int)me][(int)info.Chip]); }
             state.kitIds = ids.ToArray(); state.kitCharges = charges.ToArray();
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if INK_BROWSER_2D
+            BrowserPublish(state);
+#elif UNITY_WEBGL && !UNITY_EDITOR
             InkStateChanged(JsonUtility.ToJson(state));
 #endif
         }
