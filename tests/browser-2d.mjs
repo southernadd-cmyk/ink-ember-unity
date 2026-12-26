@@ -59,6 +59,7 @@ try {
   assert.equal(await page.locator('#choices button:not(:disabled)').count(), 10); // nine puzzles + Back
   await switchChoose(/^1\. Corner to corner/);
   assert.equal(await page.locator('#board-2d .flat-cell').count(), 64);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true, 'desktop puzzle board and status fit vertically');
   await switchChoose(/^Row B/);
   await switchChoose(/^B3/);
   assert.equal(await title(), 'Solved!');
@@ -73,6 +74,7 @@ try {
   await choose('The Gardener'); await choose('The flat board'); await choose('You start');
   await page.locator('#board-2d .flat-cell').first().waitFor();
   assert.equal(await page.locator('#board-2d .flat-cell').count(), 56);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true, 'desktop flat board and status fit vertically');
   await switchChoose(/^Column 1/);
   await page.getByRole('heading', { name: 'Your turn', exact: true }).waitFor({ timeout: 45000 });
   assert.equal(await page.locator('#board-2d .flat-cell.ink').count(), 1);

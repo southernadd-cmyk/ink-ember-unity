@@ -59,8 +59,10 @@ CI builds and tests the fallback and packages its files under `fallback/` in the
 Web build. To include it in a local Unity Web export, install the .NET 10 SDK (LTS, supported until November 2028) and run:
 
 ```sh
+cd Browser2D
 dotnet workload install wasm-tools --skip-manifest-update
-dotnet publish Browser2D -c Release
+dotnet publish -c Release
+cd ..
 # Copy the contents of Browser2D/bin/Release/net10.0/browser-wasm/AppBundle/
 # into build/WebGL/fallback/ before serving or publishing the Unity build.
 ```

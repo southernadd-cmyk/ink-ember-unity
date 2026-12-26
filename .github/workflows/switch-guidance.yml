@@ -23,7 +23,7 @@ jobs:
       - run: npm ci
       - run: npm test
   browser-2d:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -36,8 +36,11 @@ jobs:
         with:
           node-version: '22'
       - run: dotnet run --project RulesTests -c Release
-      - run: dotnet workload install wasm-tools --skip-manifest-update
-      - run: dotnet publish Browser2D -c Release
+      - working-directory: Browser2D
+        run: dotnet workload install wasm-tools --skip-manifest-update
+      - working-directory: Browser2D
+        run: dotnet publish -c Release
+      - run: test -f Browser2D/bin/Release/net10.0/browser-wasm/AppBundle/_framework/dotnet.js
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser-2d.mjs

@@ -374,3 +374,8 @@ html.hc .flat-cell.ember { border-style: double; border-width: 3px; }
   #app.fallback.board #choices { grid-template-columns: minmax(0, 1fr); }
 }
 #app.fallback.board #side::before, #app.fallback.board #side::after { display: none; }
+/* The board should leave room for its legend and status at normal desktop size. */
+#board-2d:not(.flat) { max-width: min(100%, max(224px, calc(100vh - 158px))); margin-inline: auto; }
+#board-2d.flat { max-width: min(100%, 24rem, max(184px, calc((100vh - 158px) * .80))); }
+#app.fallback.board #choices .pri + .btn:not(.pri) { margin-left: 0; }
+#app.fallback.board.reading #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
