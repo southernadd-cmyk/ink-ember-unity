@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 const template = resolve('Assets/WebGLTemplates/InkAccessible');
 const streaming = resolve('Assets/StreamingAssets');
-const bundle = resolve(process.env.INK_FALLBACK_BUNDLE || 'Browser2D/bin/Release/net8.0/browser-wasm/AppBundle');
+const bundle = resolve(process.env.INK_FALLBACK_BUNDLE || 'Browser2D/bin/Release/net10.0/browser-wasm/AppBundle');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.ttf': 'font/ttf' };

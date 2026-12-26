@@ -56,12 +56,12 @@ A browser still needs WebAssembly support. This is not a substitute for physical
 screen-reader or full Unity hardware testing.
 
 CI builds and tests the fallback and packages its files under `fallback/` in the Unity
-Web build. To include it in a local Unity Web export, install the .NET 8 SDK and run:
+Web build. To include it in a local Unity Web export, install the .NET 10 SDK (LTS, supported until November 2028) and run:
 
 ```sh
-dotnet workload install wasm-experimental --skip-manifest-update
+dotnet workload install wasm-tools --skip-manifest-update
 dotnet publish Browser2D -c Release
-# Copy the contents of Browser2D/bin/Release/net8.0/browser-wasm/AppBundle/
+# Copy the contents of Browser2D/bin/Release/net10.0/browser-wasm/AppBundle/
 # into build/WebGL/fallback/ before serving or publishing the Unity build.
 ```
 
