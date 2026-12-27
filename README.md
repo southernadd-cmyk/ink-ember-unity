@@ -69,3 +69,7 @@ cd ..
 
 The real no-WebGL Chromium regression, independent of Unity installation, runs after
 building the fallback: `npm ci && npx playwright install chromium && node tests/browser-2d.mjs`.
+
+## Licence
+
+The [MIT licence](LICENSE) covers this game's own source code only. The Kalam font (SIL Open Font License, `Assets/Resources/OFL-Kalam.txt`) and the museum pictures (CC0, `Assets/WebGLTemplates/InkAccessible/art/CREDITS.txt`) keep their own terms.
