@@ -186,7 +186,7 @@
   function spotChoice(c) {
     const open = openSpots()[c], z = landingOf(c);
     // big and sub: what the command bar paints (B3 over "floor 2"); the label is what's read and spoken.
-    return { id: 'c' + c, label: spotLabel(c), spots: [c], mark: tower() ? W.spotCode(game, c) : 'COLUMN ' + (c + 1), disabled: !open, act: () => play(c),
+    return { id: 'c' + c, label: spotLabel(c), spots: [c], places: true, mark: tower() ? W.spotCode(game, c) : 'COLUMN ' + (c + 1), disabled: !open, act: () => play(c),
       big: tower() ? W.spotCode(game, c) : String(c + 1), sub: !open ? (z < 0 ? 'full' : 'not now') : (tower() ? 'floor ' : 'row ') + (z + 1) };
   }
   // ── Your hand ─────────────────────────────────────────────
@@ -404,8 +404,19 @@
   // ── Screens ───────────────────────────────────────────────
   // show({id, title, paragraphs, choices: [{id, label, speak?, act, disabled?}], board, keepId, say, redraw, focusId, status})
   let current = null;
+  // A move can't be undone in a puzzle, so a second press of the press that opened a screen must not
+  // place a counter on the spot it opened on. Moving the highlight first shows the choice is meant.
+  const SETTLE_MS = 700;
+  let openedOn = null, openedAt = 0;
+  function tooSoon(c) {
+    if (!c.places || c.id !== openedOn || performance.now() - openedAt >= SETTLE_MS) return false;
+    openedAt = performance.now();
+    scanner.update(current.items, { focusId: c.id, say: c.speak || c.label });
+    return true;
+  }
   function show(spec) {
     const fresh = !spec.redraw;
+    openedOn = (fresh ? spec.keepId : spec.focusId) ?? null; openedAt = performance.now();
     if (fresh) clearReadCard();
     current = spec;
     $('columns').hidden = true;
@@ -429,7 +440,7 @@
       b.type = 'button'; b.className = c.big ? 'btn pri' : 'btn'; b.textContent = c.label; b.disabled = !!c.disabled;
       if (c.big) { b.dataset.big = c.big; b.dataset.sub = c.sub || ''; }
       b.addEventListener('click', () => { scanner.stop(); c.act(); });
-      return { id: c.id, label: c.label, speak: c.speak, spots: c.spots, mark: c.mark, el: b, disabled: !!c.disabled, activate: () => c.act() };
+      return { id: c.id, label: c.label, speak: c.speak, spots: c.spots, mark: c.mark, el: b, disabled: !!c.disabled, activate: () => { if (!tooSoon(c)) c.act(); } };
     });
     box.replaceChildren(...side.map(i => i.el));
     box.classList.toggle('many', side.length > 10);
