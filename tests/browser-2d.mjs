@@ -105,6 +105,9 @@ try {
     });
     assert.ok(result.width <= result.viewport + 1, JSON.stringify(result));
     assert.equal(result.visible, true, JSON.stringify(result));
+    // A phone held sideways shows every choice at once, beside the board.
+    if (viewport.width === 844) assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#choices button, #hand button')]
+      .filter(b => b.checkVisibility() && b.getBoundingClientRect().bottom > innerHeight + 1).map(b => b.textContent)), []);
   }
   assert.deepEqual(errors, []);
   const auto = await browser.newPage();
