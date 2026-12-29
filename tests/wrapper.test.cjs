@@ -134,7 +134,8 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
   assert.equal(JSON.parse(w.localStorage.getItem('ink-ember-match')).save.split('~')[0], 'chef', 'saved at the start of your turn');
   assert.equal(q('columns').hidden, true, 'no grid of buttons: the columns are choices beside the board');
   choice('Column 4, lands in row 1').click();
-  assert.deepEqual(calls[calls.length - 1], ['PlayMove', 'drop|plain|3|-1']);
+  assert.deepEqual(calls.at(-2), ['PlayMove', 'drop|plain|3|-1']);
+  assert.deepEqual(calls.at(-1), ['HighlightColumn', '-1|#c8402f|']);
   assert.equal(q('screen-title').textContent, 'The Gardener\'s turn');
   assert.ok(![...q('choices').children].some(b => b.textContent.startsWith('Column')), 'no columns during the rival\'s turn');
   assert.ok(JSON.parse(w.localStorage.getItem('ink-ember-match')).save, 'the rival\'s turn doesn\'t overwrite the save');
@@ -213,7 +214,8 @@ test('the menu pauses the rival; Continue restores the saved game into Unity', (
   assert.equal(q('screen-title').textContent, 'Your turn');
   assert.match(q('score').textContent, /You 1/);
   choice('Menu').click();
-  assert.deepEqual(calls[calls.length - 1], ['SetPaused', '1']);
+  assert.deepEqual(calls.at(-2), ['SetPaused', '1']);
+  assert.deepEqual(calls.at(-1), ['HighlightColumn', '-1|#c8402f|']);
   choice('Resume').click();
   assert.deepEqual(calls.at(-2), ['SetPaused', '0']);
   assert.equal(calls.at(-1)[0], 'HighlightColumn');
