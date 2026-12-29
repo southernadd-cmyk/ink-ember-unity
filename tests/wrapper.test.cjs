@@ -310,6 +310,26 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
   d.window.close();
 });
 
+test('manual flat board: six Next presses and Select reach the last column', async () => {
+  const { d, w, q, calls, unity, choice } = page();
+  w.inkUnityReady(unity);
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click(); choice('The flat board').click(); choice('You start').click();
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const press = async code => {
+    w.document.dispatchEvent(new w.KeyboardEvent('keydown', { code, bubbles: true })); await pause(70);
+    w.document.dispatchEvent(new w.KeyboardEvent('keyup', { code, bubbles: true })); await pause(70);
+  };
+  const moves = () => calls.filter(c => c[0] === 'PlayMove');
+  await pause(750);
+  for (let col = 1; col <= 7; col++) {
+    assert.ok(q('choices').querySelector('.scan-hi').textContent.startsWith('Column ' + col + ','));
+    if (col < 7) await press('Space');
+  }
+  await press('Enter');
+  assert.deepEqual(moves(), [['PlayMove', 'drop|plain|6|-1']]);
+  d.window.close();
+});
+
 test('a double press opens a row without placing a counter; a settled press places it', async () => {
   const { d, w, q, calls, unity, choice } = page();
   w.inkUnityReady(unity);

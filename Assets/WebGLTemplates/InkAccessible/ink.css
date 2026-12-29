@@ -427,3 +427,6 @@ html.hc .flat-cell.ember { border-style: double; border-width: 3px; }
   #board-2d:not(.flat) { max-width: min(100%, calc(100vh - 156px)); }   /* room for the key */
   .flat-key { font-size: .74rem; line-height: 1.25; }
 }
+
+/* Leave the scan ring inside the viewport at the ends of a scrolling list. */
+#choices .btn, #hand .tile { scroll-margin: 10px; }

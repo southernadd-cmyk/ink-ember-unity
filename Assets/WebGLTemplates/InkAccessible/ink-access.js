@@ -80,10 +80,20 @@
   });
 
   let scanSpots = [], scanMark = '';
+  // Choice layout can settle after the scanner opens (fonts, board and
+  // phone rotation). Never replay a press or steal native keyboard focus.
+  function revealChoice(el) {
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
+  function revealCurrent() {
+    revealChoice(document.querySelector('.scan-hi'));
+  }
+  window.addEventListener('resize', revealCurrent);
+  if (document.fonts) document.fonts.ready.then(revealCurrent);
   function drawHighlight(s) {
     for (const el of document.querySelectorAll('.scan-hi, .scan-paused')) el.classList.remove('scan-hi', 'scan-paused');
     const item = s.items[s.index];
-    if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); if (item.el.scrollIntoView) item.el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); revealChoice(item.el); }
     scanSpots = item && item.spots ? item.spots : [];
     scanMark = item && item.mark ? item.mark : '';
     sendHighlight();
@@ -469,6 +479,8 @@
     if (fresh) {
       if (document.activeElement !== $('screen-title')) $('screen-title').focus({ preventScroll: true });
       scanner.open(items, { keepId: spec.keepId ?? null, say: spec.say ?? null });
+      // Opening a board can resize the controls during the same paint.
+      if (window.requestAnimationFrame) window.requestAnimationFrame(revealCurrent);
     } else {
       scanner.update(items, { focusId: spec.focusId ?? null, say: spec.say ?? null });
     }
