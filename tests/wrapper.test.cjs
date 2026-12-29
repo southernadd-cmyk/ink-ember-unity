@@ -128,7 +128,8 @@ test('new game: choose a rival, play a column, and the save that follows', () =>
   choice('Play vs. Tea Room Staff').click();
   assert.equal(q('screen-title').textContent, 'Choose your opponent');
   choice('The Monk').click(); choice('The flat board').click(); choice('You start').click();
-  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'chef|flat|you']);
+  assert.deepEqual(calls.at(-2), ['ResetGame', 'chef|flat|you']);
+  assert.equal(calls.at(-1)[0], 'HighlightColumn');
   assert.equal(q('screen-title').textContent, 'Your turn');
   assert.equal(JSON.parse(w.localStorage.getItem('ink-ember-match')).save.split('~')[0], 'chef', 'saved at the start of your turn');
   assert.equal(q('columns').hidden, true, 'no grid of buttons: the columns are choices beside the board');
@@ -180,7 +181,8 @@ test('scanning onto a chip tile lights every spot it can go', async () => {
     w.document.dispatchEvent(new w.KeyboardEvent('keydown', { code, bubbles: true })); await pause(70);
     w.document.dispatchEvent(new w.KeyboardEvent('keyup', { code, bubbles: true })); await pause(70);
   };
-  for (let i = 0; i < 9; i++) await press('Space');         // seven columns, Plain, then Gong
+  assert.ok(choice('Column 1, lands in row 1').classList.contains('scan-hi'));
+  for (let i = 0; i < 8; i++) await press('Space');         // seven columns, Plain, then Gong
   const last = calls.filter(c => c[0] === 'HighlightColumn').pop()[1].split('|');
   assert.deepEqual([last[0], last[2]], ['2,5', 'GONG']);
   await press('Enter');
@@ -213,7 +215,8 @@ test('the menu pauses the rival; Continue restores the saved game into Unity', (
   choice('Menu').click();
   assert.deepEqual(calls[calls.length - 1], ['SetPaused', '1']);
   choice('Resume').click();
-  assert.deepEqual(calls[calls.length - 1], ['SetPaused', '0']);
+  assert.deepEqual(calls.at(-2), ['SetPaused', '0']);
+  assert.equal(calls.at(-1)[0], 'HighlightColumn');
   d.window.close();
 });
 
@@ -225,7 +228,8 @@ test('the end of a match clears the save and offers Play again', () => {
   assert.equal(q('screen-title').textContent, 'You win!');
   assert.equal(w.localStorage.getItem('ink-ember-match'), null);
   choice('Play again').click();
-  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'rider|flat|you']);
+  assert.deepEqual(calls.at(-2), ['ResetGame', 'rider|flat|you']);
+  assert.equal(calls.at(-1)[0], 'HighlightColumn');
   d.window.close();
 });
 
@@ -273,7 +277,8 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
   choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click();
   assert.equal(q('screen-title').textContent, 'Choose a board');
   choice('The garden pagoda').click(); choice('You start').click();
-  assert.deepEqual(calls[calls.length - 1], ['ResetGame', 'regular|tower4|you']);
+  assert.deepEqual(calls.at(-2), ['ResetGame', 'regular|tower4|you']);
+  assert.equal(calls.at(-1)[0], 'HighlightColumn');
   assert.equal(q('screen-title').textContent, 'Your turn');
   // As in the other switch games' grid pickers: rows first, beside the board.
   assert.deepEqual([...q('choices').children].slice(0, 4).map(b => b.textContent), ['Row A', 'Row B', 'Row C', 'Row D']);
@@ -287,7 +292,7 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
     await pause(70);                                        // the scanner ignores presses closer than 50 ms
   };
   const lastHighlight = () => calls.filter(c => c[0] === 'HighlightColumn').pop()[1].split('|');
-  await press('Space');                                     // the first scan step: row A
+  // Manual play already highlights Row A; one press advances to Row B.
   assert.ok(choice('Row A').classList.contains('scan-hi'));
   assert.deepEqual([lastHighlight()[0], lastHighlight()[2]], ['0,1,2,3', 'ROW A'], 'Unity lights the whole row and labels it');
   await press('Space');                                     // row B
