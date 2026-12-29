@@ -310,6 +310,25 @@ test('a tower game: choose the board, then scan row by row and spot by spot', as
   d.window.close();
 });
 
+test('a double press opens a row without placing a counter; a settled press places it', async () => {
+  const { d, w, q, calls, unity, choice } = page();
+  w.inkUnityReady(unity);
+  choice('Play vs. Tea Room Staff').click(); choice('The Gardener').click(); choice('The garden pagoda').click(); choice('You start').click();
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const press = async code => {
+    w.document.dispatchEvent(new w.KeyboardEvent('keydown', { code, bubbles: true })); await pause(70);
+    w.document.dispatchEvent(new w.KeyboardEvent('keyup', { code, bubbles: true })); await pause(70);
+  };
+  const moves = () => calls.filter(c => c[0] === 'PlayMove');
+  for (let i = 0; i < 4; i++) await press('Enter');
+  assert.equal(q('screen-title').textContent, 'Row A');
+  assert.ok(choice('A1, lands on floor 1').classList.contains('scan-hi'), 'still on the first spot');
+  assert.equal(moves().length, 0, 'rapid presses place nothing');
+  await pause(750); await press('Enter');
+  assert.deepEqual(moves(), [['PlayMove', 'drop|plain|0|-1']]);
+  d.window.close();
+});
+
 test('turning the tower, on the board', () => {
   const { d, w, q, calls, unity, choice, push } = page();
   w.inkUnityReady(unity);

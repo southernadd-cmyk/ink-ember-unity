@@ -75,6 +75,11 @@ try {
   await page.locator('#board-2d .flat-cell').first().waitFor();
   assert.equal(await page.locator('#board-2d .flat-cell').count(), 56);
   assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true, 'desktop flat board and status fit vertically');
+  // The board opens on Column 1: a press straight away is taken for a double press and places nothing.
+  await select();
+  assert.equal(await title(), 'Your turn');
+  assert.equal(await page.locator('#board-2d .flat-cell.ink').count(), 0);
+  await page.waitForTimeout(800);
   await switchChoose(/^Column 1/);
   await page.getByRole('heading', { name: 'Your turn', exact: true }).waitFor({ timeout: 45000 });
   assert.equal(await page.locator('#board-2d .flat-cell.ink').count(), 1);
