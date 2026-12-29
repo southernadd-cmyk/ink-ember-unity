@@ -83,7 +83,7 @@
   function drawHighlight(s) {
     for (const el of document.querySelectorAll('.scan-hi, .scan-paused')) el.classList.remove('scan-hi', 'scan-paused');
     const item = s.items[s.index];
-    if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); if (fallback && item.el.scrollIntoView) item.el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    if (item) { item.el.classList.add('scan-hi'); if (s.braked) item.el.classList.add('scan-paused'); if (item.el.scrollIntoView) item.el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     scanSpots = item && item.spots ? item.spots : [];
     scanMark = item && item.mark ? item.mark : '';
     sendHighlight();
