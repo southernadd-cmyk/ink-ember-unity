@@ -579,6 +579,15 @@
     const rival = game ? game.rivalName : 'The rival';
     const choices = mine ? placeChoices() : [];
     const lead = choices.length;
+    // Start manual turns on a playable row/column, never an unavailable
+    // space or a hand/menu item. Keep parking and explicit returns intact.
+    if (mine && !redraw && keepId == null && scan.mode === 'manual') {
+      const first = choices.find(choice => !choice.disabled);
+      if (first) {
+        keepId = first.id;
+        say = [say, first.speak || first.label].filter(Boolean).join(' ');
+      }
+    }
     if (mine) choices.push({ id: 'hints', label: 'Lines to watch', act: readHints });
     if (mine && inPuzzle()) choices.push({ id: 'hint', label: 'Hint', act: () => readOut(game.puzzleHint) });
     if (mine && !inPuzzle() && history.length >= 2) choices.push({ id: 'undo', label: 'Take back', speak: twoPlayer() ? 'Take back the last move.' : 'Take back your last move, and ' + rival + '\'s reply.', act: takeBack });
