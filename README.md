@@ -1,49 +1,68 @@
-# Ink & Ember — Unity vertical-slice project
+# Ink & Ember
 
-A GitHub-ready **Unity 6000.0.62f1** project folder. It is a small source-level prototype of the Connect Four / solidifying-stones idea, **not a full port** of the existing browser game. The browser prototype remains separate and unchanged.
+**A turn-based four-in-a-row strategy game set in an illustrated garden pagoda.**
 
-**Important:** Unity is not installed in the environment where this folder was prepared. The C# project, Unity scene generation, GameCI activation, actual Web build and communication between Unity and HTML have **not** been compiled or executed in Unity yet. The first GitHub Actions run is an integration test and may reveal issues that need fixing. The included JavaScript wrapper tests passed with mocked Unity, not with a Unity runtime.
+[Play Ink & Ember](https://southernadd-cmyk.github.io/ink-ember-unity/) · [Switch Game Hub](https://southernadd-cmyk.github.io/switch/) · [Hub accessibility guide](https://github.com/southernadd-cmyk/switch/blob/main/accessibility.md)
 
-## What is included
+The current browser game is built in Unity 6000.0.62f1 and has an HTML switch-control layer. It has developed well beyond the original vertical-slice scope; a separate 2D renderer runs the same match engine when 3D is unavailable.
 
-- `Assets/Scripts/InkGame.cs`: seven-column, eight-row game; first to two solidified lines; a basic rules-following AI; Unity procedural board rendering.
-- `Assets/Editor/BuildWeb.cs`: generates the prototype scene and builds the Web player; exposed in the Unity Editor under **Ink & Ember**.
-- `Assets/Plugins/WebGL/InkBridge.jslib`: sends Unity state to the browser wrapper.
-- `Assets/WebGLTemplates/InkAccessible/`: HTML buttons, optional speech, initial switch scanning and review text, plus Unity loader. This layer is a prototype and is not yet a complete hub implementation.
-- `.github/workflows/unity-web.yml`: manual GitHub Actions workflow that uses GameCI and uploads a Web build artifact.
-- `Assets/Resources/`: generated ink-style paper and portrait placeholders and the Kalam font, with its licence.
-- `docs/`: scope and accessibility gaps.
+## How to play
 
-**Not included:** special chips and seals, shops, a roguelite run, multiple opponents, game saves, full hub settings/profile bridges, verified exit, physical-switch testing, a compiled Unity build or final commissioned artwork. See [scope](docs/GAME-DESIGN-SCOPE.md) and [accessibility status](docs/ACCESSIBILITY.md).
+Drop counters into a column or tower shaft. A counter falls to the lowest empty space; make four in a line across a floor, up a stack or diagonally through the tower. Scored counters turn to stone, making subsequent moves more strategic. Win by scoring two lines, or three on the big tower.
 
-## Option A: open in Unity
+- Play against the Gardener, Tea Master or Monk, or share the device with a friend and take turns.
+- Use special chips such as Spark (protects its own spot) and Chilli (locks an adjacent spot), and seals, to disrupt the opponent's next move.
+- Learn the rules and tactics in nine progressively more demanding puzzles. Each puzzle gives you a move budget rather than a real-world countdown.
+- Describe the board, review columns, look for threatening lines and use Take back in ordinary matches. Achievements recognise puzzle completion and match accomplishments.
+
+## Switch controls and accessibility
+
+- **One switch:** wait for the highlight, then press your switch to choose.
+- **Two switches:** press your Next switch to move the highlight; press your Select switch to choose. Hold Next to go back if you prefer; holding is optional.
+- Matches do not require real-time reactions. The game's HTML controls offer scanning, speech, board review and selectable settings. The Hub's scan, voice and display preferences are supported through the shared bridge.
+- A match can be continued from its saved position. Puzzle completions and achievements are stored; an unfinished puzzle does not save a mid-puzzle position. Hub player profiles have separate saves, and standalone play has its own save keys.
+- Use Exit game to leave the current session; embedded play can return to the Hub.
+
+The project maintainer reported testing the then-current version of Ink & Ember with one and two physical switches (Pretorian SimplyWorks, Chrome on Windows 11) on 23 December 2026. [Recorded hardware evidence](https://github.com/southernadd-cmyk/switch/blob/main/accessibility.md#evidence-available) applies to that date, not to later releases.
+
+Speech depends on the browser. Testing of the rules, HTML interface and 2D fallback is not certification of full physical-switch, screen-reader or WCAG conformance. The original [scope](docs/GAME-DESIGN-SCOPE.md) and [accessibility status](docs/ACCESSIBILITY.md) describe early development milestones, not the current complete feature list.
+
+## Project layout
+
+- `Assets/Scripts/InkGame.cs` and `Assets/Scripts/Rules/`: Unity game controller, rules, rivals and puzzles.
+- `Assets/Editor/BuildWeb.cs`: generates the scene and builds the Web player, exposed in the Unity Editor under **Ink & Ember**.
+- `Assets/Plugins/WebGL/InkBridge.jslib`: passes game state to the browser.
+- `Assets/WebGLTemplates/InkAccessible/`: HTML controls, shared scanner, speech, settings, profile storage and board review.
+- `Browser2D/`: the browser WebAssembly engine for the 2D fallback; `RulesTests/` and `tests/`: rules and browser tests.
+- `.github/workflows/unity-web.yml`: builds, tests and publishes the complete browser game to GitHub Pages.
+
+## Build locally in Unity
 
 1. Install **Unity Hub**, the **6000.0.62f1** editor and its **Web Build Support** module.
-2. Add this folder to Unity Hub and open it. The first import may take several minutes. Unity will generate project metadata and default settings not included in this minimal source folder.
-3. In the Editor choose **Ink & Ember → Generate prototype scene**, then press Play. Press **1–7** for a column; **R** restarts. These shortcuts are for editor testing, not a complete accessibility solution.
-4. For a local Web build choose **Ink & Ember → Generate scene and build Web slice**. The output is written to `build/WebGL/`. Serve that folder with an HTTP server; do not open the Web build directly as `file://`.
-5. Test the Unity canvas and HTML controls together in a browser. No complete hub compatibility is claimed.
+2. Open the repository root through Unity Hub. Initial import can take several minutes.
+3. Use **Ink & Ember → Generate prototype scene** before running the Unity scene. The scene is created by the Editor script and is not included as a pre-built scene; switch accessibility is provided by the browser's HTML controls.
+4. Use **Ink & Ember → Generate scene and build Web slice** for a local Web build. The output is written to `build/WebGL/`. Serve that folder over HTTP rather than opening it directly as `file://`.
+5. To also include the 2D fallback, follow the steps below.
 
-The generated scene is deliberately created by the Editor build script, so it is not included as a pre-built `.unity` file. Generate it before pressing Play or building through ordinary Unity menus.
+## Build and publish with GitHub Actions
 
-## Option B: build with GitHub Actions
+The existing **Unity Web vertical slice** workflow runs on pushes to `main` and can also be started manually from the Actions tab. It runs rules and browser tests, builds and packages the fallback, builds the Unity Web player with GameCI, and publishes the combined files to GitHub Pages.
 
-1. Create an empty GitHub repository and upload **the contents of this folder to the repository root**, including the hidden `.github/workflows/unity-web.yml` file. Git is the most reliable way to include hidden files. Do **not** upload this folder inside another folder unless you also adjust the workflow's project path.
-2. Set up a valid Unity licence for CI. Follow the current [GameCI activation guide](https://game.ci/docs/github/activation/); activation and required secrets differ by licence type. The supplied workflow is configured for **Personal** with `UNITY_LICENSE`, `UNITY_EMAIL` and `UNITY_PASSWORD` read from GitHub Actions secrets. Professional or licence-server users must adjust it according to the guide.
-3. Add those values under the repository's **Settings → Secrets and variables → Actions**. Never commit credentials, licence files or passwords to the repository, and do not paste them into chat. GitHub Actions must be enabled for the repository.
-4. Go to **Actions → Unity Web vertical slice → Run workflow**. The workflow is manual (`workflow_dispatch`) so it will not unexpectedly run on every commit. Unity activation, runner availability, available Actions minutes and network access are external prerequisites.
-5. If the workflow succeeds, download the **ink-ember-unity-web** artifact. Unzip it and serve the extracted folder with an HTTP server; for example, run `python3 -m http.server 8000` from the extracted folder. Open `http://localhost:8000/` on that same computer. The first build is intentionally uncompressed to avoid web-server compression-header requirements; production download size will need work.
-6. If it fails, inspect the Actions log **without sharing secrets**. Share the relevant error after checking it contains no private values.
+For a fork or new CI configuration, set up a valid Unity licence following the [GameCI activation guide](https://game.ci/docs/github/activation/). The workflow currently uses the Personal licence configuration with `UNITY_LICENSE`, `UNITY_EMAIL` and `UNITY_PASSWORD` read from repository Actions secrets. Other licence arrangements may need different configuration. Never commit credentials, licence files or passwords to source or share them in logs.
 
-Unity's licence terms, GitHub Actions usage limits and the selected editor/build-image availability are the user's responsibility to verify. The included workflow hasn't been run here. GameCI documentation: https://game.ci/docs/github/builder/ and https://game.ci/docs/github/activation/.
+After a successful build, download the **ink-ember-unity-web** artifact. Serve its extracted contents over HTTP (for example, `python3 -m http.server 8000`); open `http://localhost:8000/` on the same computer. The Web player uses uncompressed build files to avoid compression-header requirements. CI activation, Actions minutes, and editor/build image availability are external prerequisites.
 
-## Browser-wrapper tests (no Unity required)
+## Tests without Unity
 
-Install Node.js, then run `npm install` and `npm test` in this folder. The tests use jsdom to mock the Unity instance and verify basic state flow, a column command, board review, mode changes and restart. They do **not** compile C#, test the real Unity loader, validate screen readers or physical switches, or establish hub compatibility.
+Run the C# rules tests with .NET 8 and HTML wrapper tests with Node.js 22:
 
-## Privacy and save behaviour
+```sh
+dotnet run --project RulesTests -c Release
+npm ci
+npm test
+```
 
-This slice does not save progress. The exit action asks for confirmation and attempts a `closeApp` message when embedded with an identifiable parent; it is not verified against either hub. Browser speech is optional and may be unavailable. No account or analytics are built into the game.
+The wrapper tests use mocked Unity; they do not compile Unity or by themselves test the real renderer. CI also compiles the rules for WebAssembly and drives the actual fallback in Chromium.
 
 ## Playing without WebGL
 
