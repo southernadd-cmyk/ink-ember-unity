@@ -8,13 +8,13 @@ The current browser game is built in Unity 6000.0.62f1 and has an HTML switch-co
 
 ## How to play
 
-Drop counters into a column or tower shaft. A counter falls to the lowest empty space; make four in a line across a floor, up a stack or diagonally through the tower. Scored counters turn to stone, making subsequent moves more strategic. Win by scoring two lines, or three on the big tower.
+Choose the 4 × 4 × 4 tower, the 5 × 5 × 5 big tower or the flat 7 × 8 board. Drop counters into a column or tower shaft. A counter falls to the lowest empty space; make four in a line across a floor, up a stack or diagonally through the tower. Scored counters turn to stone, making subsequent moves more strategic. Win by scoring two lines, or three on the big tower.
 
 - Play against the Gardener, Tea Master or Monk, or share the device with a friend and take turns.
-- Use special chips such as Spark (protects its own spot) and Chilli (locks an adjacent spot), and seals, to disrupt the opponent's next move.
+- Use the two special chips available in the current game: Spark locks its own spot for the rival’s next turn; Chilli locks an adjacent spot. Other historical chip types and seals remain in the engine but are not active in current matches.
 - Learn the rules and tactics in nine progressively more demanding puzzles. Each puzzle gives you a move budget rather than a real-world countdown.
 - Describe the board, review columns, look for threatening lines and use Take back in ordinary matches. Achievements recognise puzzle completion and match accomplishments.
-- When Lines to watch finds a possible line, open Menu and choose Examine move. Read or hear the four cells, cycle through other lines, or go back without placing a counter.
+- When Lines to watch finds a possible scoring line, threat or giveaway, open Menu and choose **Examine move**. Read or hear the four exact cells (including tower floor coordinates where appropriate), choose Next line if more than one is available or Read again, and return without placing a counter.
 
 ## Switch controls and accessibility
 
