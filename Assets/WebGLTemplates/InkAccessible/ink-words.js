@@ -234,6 +234,49 @@
     return n + ', lands ' + (isTower(s) ? 'on ' : 'in ') + layerWord(s, h);
   }
 
+  // Expand only the engine's hints. Like InkRules.FindRuns, count live counters
+  // in bounds, and include every four containing the proposed landing cell.
+  function examineLines(s) {
+    if (!s.playerTurn || s.ended || s.choices.length) return [];
+    const { width, depth, spots, rows } = shape(s);
+    const me = s.turnSide === 2 ? 2 : 1;
+    const rival = s.rival === 'friend' ? (me === 2 ? 'Ink' : 'Ember') : s.rivalName || 'The rival';
+    const cell = (c, z) => spotWord(s, c) + ', ' + layerWord(s, z);
+    const lines = [];
+    for (const kind of ['wins', 'threats', 'gifts']) {
+      const side = kind === 'wins' ? me : 3 - me;
+      for (const c of s[kind]) {
+        const h = height(s, c);
+        const z = kind === 'gifts' ? h + 1 : h;
+        if (z >= rows) continue;
+        const title = kind === 'wins' ? 'Your line at ' + cell(c, z)
+          : kind === 'threats' ? rival + ' could score at ' + cell(c, z)
+          : 'After a plain drop at ' + cell(c, h) + ', ' + rival + ' could score at ' + cell(c, z);
+        // The engine deliberately ignores locks when reporting line geometry.
+        const note = s.legal[c] ? '' : ' A plain drop here is unavailable this turn.';
+        for (let dz = 0; dz <= 1; dz++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (!dz && (dy < 0 || (!dy && dx <= 0))) continue;
+              for (let offset = 3; offset >= 0; offset--) {
+                const cells = [];
+                for (let k = -offset; k < 4 - offset; k++) {
+                  const x = c % width + k * dx, y = Math.floor(c / width) + k * dy, r = z + k * dz;
+                  if (x < 0 || x >= width || y < 0 || y >= depth || r < 0 || r >= rows) break;
+                  const spot = y * width + x, i = r * spots + spot;
+                  if (k !== 0 && (s.states[i] !== LIVE || s.owners[i] !== side)) break;
+                  cells.push(cell(spot, r));
+                }
+                if (cells.length === 4) lines.push([title + '.' + note, cells.join('. ') + '.']);
+              }
+            }
+          }
+        }
+      }
+    }
+    return lines;
+  }
+
   // Lines to watch: where you can make a line now, where the rival can (so you must block), and where
   // a counter of yours would let the rival make one on top of it.
   function hintWords(s) {
@@ -274,7 +317,7 @@
   return {
     COLS, ROWS, TARGET, EMPTY, LIVE, STONE, STEAM, WALL, CHIPS, RIVALS, BOARDS, chipById,
     FRIEND, PUZZLES, CHALLENGES,
-    legalPosition, readState, toSave, validSave, columnWords, trayWords, boardWords, scoreWords, kitWords, columnLabel, hintWords,
+    legalPosition, readState, toSave, validSave, columnWords, trayWords, boardWords, scoreWords, kitWords, columnLabel, hintWords, examineLines,
     shape, isTower, spotName, spotWord, spotCode, layerWord, chooseWord, listWords,
     moveKinds, columnsFor, movesFor, targetOf,
   };

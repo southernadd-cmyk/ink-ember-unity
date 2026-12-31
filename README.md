@@ -14,6 +14,7 @@ Drop counters into a column or tower shaft. A counter falls to the lowest empty 
 - Use special chips such as Spark (protects its own spot) and Chilli (locks an adjacent spot), and seals, to disrupt the opponent's next move.
 - Learn the rules and tactics in nine progressively more demanding puzzles. Each puzzle gives you a move budget rather than a real-world countdown.
 - Describe the board, review columns, look for threatening lines and use Take back in ordinary matches. Achievements recognise puzzle completion and match accomplishments.
+- When Lines to watch finds a possible line, open Menu and choose Examine move. Read or hear the four cells, cycle through other lines, or go back without placing a counter.
 
 ## Switch controls and accessibility
 
