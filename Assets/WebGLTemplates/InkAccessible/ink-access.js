@@ -849,12 +849,14 @@
   }
   function showPause(keepId = null) {
     paused = true; send('SetPaused', '1');
+    const lines = game ? W.examineLines(game) : [];
     const resume = () => { paused = false; send('SetPaused', '0'); showPlay({ say: 'Back to the game. ' + (game && game.playerTurn ? 'Your turn.' : 'The rival\'s turn.') }); };
     show({
       id: 'pause', title: 'Paused', keepId, say: keepId ? null : 'Paused.',
       paragraphs: ['The game is paused, and the rival waits. It is saved after every move.'],
       choices: [
         { id: 'resume', label: 'Resume', act: resume },
+        ...(lines.length ? [{ id: 'examine', label: 'Examine move', act: () => showExamine(lines, 0) }] : []),
         { id: 'review', label: tower() ? 'Review the tower' : 'Review a column', act: () => showReview(null) },
         { id: 'how', label: 'How to play', act: () => showHowTo(0, () => showPause('how')) },
         { id: 'settings', label: 'Settings', act: () => showSettings(() => showPause('settings')) },
@@ -862,6 +864,22 @@
         { id: 'exit', label: 'Exit game', act: exitGame },
       ],
     });
+  }
+
+  // Keep the match paused throughout. No preview action sends a move.
+  function showExamine(lines, index) {
+    const title = 'Line ' + (index + 1) + ' of ' + lines.length;
+    const paragraphs = lines[index];
+    const say = [title, ...paragraphs].join(' ');
+    const choices = [];
+    if (lines.length > 1) {
+      choices.push({ id: 'next', label: 'Next line', act: () => showExamine(lines, (index + 1) % lines.length) });
+    }
+    choices.push(
+      { id: 'repeat', label: 'Read again', act: () => readOut(say) },
+      { id: 'back', label: 'Back', act: () => showPause('examine') },
+    );
+    show({ id: 'examine', title, paragraphs, say, choices });
   }
 
   // One column (or a tower's tray or stack) at a time. Back returns to the pause menu.
@@ -941,7 +959,7 @@
     ['The aim', ['Drop counters into the garden pagoda. Each spot is a shaft through every floor: your counter falls to the lowest empty floor.', 'Make four of your counters in a line to score. Lines run across a floor, up a stack, or diagonally through the tower from floor to floor. First to the target wins: two lines, or three on the big tower.']],
     ['Stone', ['A scoring four turns to stone. Stones stay in the tower, but they can\'t be part of another line, so they block lines through them.', 'If the tower fills up, whoever has more lines wins. Equal lines is a draw.']],
     ['Naming spots', ['Spots are named like a map: a letter for the row, A at the front, and a number from the left. So B3 is the second row back, third from the left.', 'To play, choose a row, then a spot in that row. Each choice lights up on the tower. Back to rows takes you back.']],
-    ['Seeing the tower', ['Beside the tower, Floor by floor shows each floor as a map, lowest at the bottom left, always with row A at the front: the spot you are choosing is ringed in every floor, with a solid ring on the floor it lands on. Turn the tower turns the tower a quarter at a time.', 'Describe board reads the tower floor by floor. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away.']],
+    ['Seeing the tower', ['Beside the tower, Floor by floor shows each floor as a map, lowest at the bottom left, always with row A at the front: the spot you are choosing is ringed in every floor, with a solid ring on the floor it lands on. Turn the tower turns the tower a quarter at a time.', 'Describe board reads the tower floor by floor. Lines to watch says where you can make a line, where the rival can, and where a counter would give one away. Open Menu and choose Examine move to hear the four cells of each possible line.']],
     ...(CHIPS_IN_PLAY ? [['Chips', ['Each side has two chips, used once each. A Chilli locks a spot next to it, and a Spark locks its own spot, for the other side\'s next turn. Use them to stop a block, or to keep a spot for yourself.', 'Your hand sits at the left of the bar on your turn: Plain, Chilli and Spark. Choose one to ready it; the board lights where it can go. Then choose its spot. Choose it again, or Plain, to put it back.']]] : []),
     ['Puzzles and achievements', ['Puzzles teach the game in order: make a line within one, two or three moves, whatever the Monk plays. Puzzles 5 and 6 teach Spark and Chilli. Hint helps; each puzzle has one answer.', 'Achievements are goals across your matches, like scoring a line through the pagoda or winning when your opponent started. Take back undoes your last move and your opponent\'s reply, except in puzzles.']],
     ['Pictures', ['The rivals are old Noh masks, and the hills behind the tower are a painting by Kano Motonobu. All are public domain, from The Metropolitan Museum of Art, New York.']],
