@@ -37,6 +37,19 @@
   function pick(obj, keys) { const o = {}; for (const k of keys) if (obj[k] !== undefined) o[k] = obj[k]; return o; }
   function savePrefs() { store.write('prefs', { scan, voice, chipsSeen }); }
   const savedMatch = () => { const m = store.read('match'); return W.validSave(m) ? m : null; };
+  const puzzleRuns = () => {
+    const raw = store.read('puzzleRuns');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  };
+  const savedPuzzle = id => {
+    const m = puzzleRuns()[id]; return W.validPuzzleSave(m, id) ? m : null;
+  };
+  function keepPuzzle(id, value) {
+    const runs = puzzleRuns();
+    if (value) runs[id] = value; else delete runs[id];
+    store.write('puzzleRuns', runs);
+  }
+  const movesLeft = n => n + (n === 1 ? ' move left' : ' moves left');
 
   // ── Display: the hub's settings are the starting point; a choice made here wins ──
   const HIGHLIGHTS = { yellow: '#ffd23f', cyan: '#3fe0ff', white: '#ffffff', pink: '#ff7ad9' };
@@ -106,7 +119,7 @@
   // ── Unity ─────────────────────────────────────────────────
   let unity = null, game = null, failed = null, fallback = false;
   let active = false;      // a match is being played this visit: only then are Unity's states saved
-  let paused = false;
+  let paused = false, restoringPuzzle = null;
   function send(method, arg) { if (unity) { try { unity.SendMessage('GameController', method, arg === undefined ? '' : String(arg)); } catch (_) {} } }
   // The scan highlight, drawn on the board by Unity too, so the spots are marked where the counters are.
   let lastSentHighlight = null;
@@ -119,7 +132,7 @@
 
   window.inkUnityProgress = p => { $('load').textContent = 'Loading the board: ' + Math.round(p * 100) + '%'; };
   window.inkUnityFailed = error => {
-    failed = error; $('load').textContent = 'The board could not be loaded.';
+    failed = error; restoringPuzzle = null; $('load').textContent = 'The board could not be loaded.';
     const interrupted = !!unity; unity = null; active = false; waiting = false;
     if (interrupted) { showMain(); return; }
     if (current && current.id === 'main') showMain(null, true);
@@ -147,13 +160,26 @@
   window.inkGameState = json => {
     const s = W.readState(json);
     if (!s) return;
+    if (restoringPuzzle && s.puzzleRestoreFailed) {
+      const p = W.PUZZLES.find(p => p.id === restoringPuzzle);
+      restoringPuzzle = null; active = false; waiting = false;
+      showPuzzleSave(p, true); return;
+    }
+    if (restoringPuzzle && s.puzzle !== restoringPuzzle) return; // stale state from the previous game
+    restoringPuzzle = null;
     const before = game;
     game = s;
     if (!active) return;                 // Unity's fresh board on load, before the player starts
-    if (s.ended) { noticeChange(before, s); active = false; if (!s.puzzle) store.remove('match'); send('SetPaused', '0'); showOver(); return; }
-    const save = W.toSave(s);                        // offered only at the start of your turn
+    if (s.ended) {
+      noticeChange(before, s); active = false;
+      if (s.puzzle) keepPuzzle(s.puzzle, null); else store.remove('match');
+      send('SetPaused', '0'); showOver(); return;
+    }
+    const puzzleSave = W.toPuzzleSave(s);           // stable puzzle turn only, separate from matches
+    if (puzzleSave) keepPuzzle(s.puzzle, puzzleSave);
+    const save = W.toSave(s);                       // offered only at the start of your turn
     if (save) store.write('match', save);
-    if (s.save && s.playerTurn && history[history.length - 1] !== s.save) history.push(s.save);
+    if (!s.puzzle && s.save && s.playerTurn && history[history.length - 1] !== s.save) history.push(s.save);
     noticeChange(before, s);
     if (!s.playerTurn) armed = 'plain';
     $('status').textContent = s.message;
@@ -566,7 +592,7 @@
         'On your turn, choose a chip in the bar to ready it, then its spot.'],
       choices: [
         { id: 'play', label: 'Play', act: go },
-        { id: 'learn', label: 'Learn them with two puzzles', act: () => { chipsSeen = true; savePrefs(); startPuzzle('spark1'); } },
+        { id: 'learn', label: 'Learn them with two puzzles', act: () => { chipsSeen = true; savePrefs(); choosePuzzle('spark1'); } },
         { id: 'back', label: 'Back', act: () => showMain('new') },
       ],
     });
@@ -579,6 +605,35 @@
   function startPuzzle(id) {
     active = true; paused = false; waiting = true; armed = 'plain'; history = []; used = new Set();
     send('StartPuzzle', id);
+  }
+  function choosePuzzle(id) {
+    const p = W.PUZZLES.find(p => p.id === id);
+    if (savedPuzzle(id)) showPuzzleSave(p);
+    else startPuzzle(id);
+  }
+  function continuePuzzle(id) {
+    const saved = savedPuzzle(id);
+    if (!saved) { showPuzzles(id); return; }
+    restoringPuzzle = id;
+    active = true; paused = false; waiting = true; armed = 'plain'; history = []; used = new Set();
+    send('LoadState', saved.save);
+  }
+  function showPuzzleSave(p, unavailable = false) {
+    const saved = savedPuzzle(p.id);
+    if (!saved) { showPuzzles(p.id); return; }
+    const words = unavailable ? 'This saved position could not be restored. Keep it for now or start the puzzle again.'
+      : 'You have ' + movesLeft(saved.left) + '. Resume the saved position, or start again.';
+    show({ id: 'puzzle-save', title: p.title, paragraphs: [words], say: p.title + '. ' + words,
+      choices: [
+        { id: 'back', label: 'Back', act: () => showPuzzles(p.id) },
+        ...(!unavailable ? [{ id: 'resume', label: 'Resume puzzle', act: () => continuePuzzle(p.id) }] : []),
+        { id: 'restart', label: 'Start puzzle again…', act: () => show({ id: 'puzzle-restart',
+          title: 'Start again?', paragraphs: ['This replaces only your saved position for ' + p.title + '. Your solved puzzles and ordinary match are kept.'],
+          say: 'Start again? This replaces only this saved puzzle.', choices: [
+            { id: 'back', label: 'Keep saved puzzle', act: () => showPuzzleSave(p, unavailable) },
+            { id: 'restart', label: 'Start again', act: () => startPuzzle(p.id) },
+          ] }) },
+      ] });
   }
   // The positions at the start of your recent turns: Take back returns to the one before this turn.
   let history = [], used = new Set();
@@ -731,7 +786,7 @@
     const id = game.puzzle, i = W.PUZZLES.findIndex(p => p.id === id), next = W.PUZZLES[i + 1];
     const solved = game.winner === 1;
     const choices = solved
-      ? [next ? { id: 'next', label: 'Next puzzle: ' + next.title, act: () => startPuzzle(next.id) } : null,
+      ? [next ? { id: 'next', label: 'Next puzzle: ' + next.title, act: () => choosePuzzle(next.id) } : null,
          { id: 'list', label: 'All puzzles', act: () => showPuzzles(id) }]
       : [{ id: 'retry', label: 'Try again', act: () => startPuzzle(id) },
          { id: 'hint', label: 'Hint', act: () => readOut(game.puzzleHint) },
@@ -742,9 +797,14 @@
 
   // ── Puzzles and challenges ────────────────────────────────
   function showPuzzles(keepId = null) {
-    const choices = W.PUZZLES.map((p, i) => ({ id: p.id, label: (i + 1) + '. ' + p.title + ' · ' + p.moves + (p.moves === 1 ? ' move' : ' moves') + (has('puzzles', p.id) ? ' · solved' : ''),
-      speak: (i + 1) + '. ' + p.title + ', ' + p.moves + (p.moves === 1 ? ' move' : ' moves') + (p.chip ? ', with a ' + W.chipById(p.chip).name + '. ' + W.chipById(p.chip).summary : '') + (has('puzzles', p.id) ? ' Solved.' : ''),
-      disabled: !unity, act: () => startPuzzle(p.id) }));
+    const choices = W.PUZZLES.map((p, i) => {
+      const saved = savedPuzzle(p.id);
+      const progress = saved ? ' · ' + movesLeft(saved.left) : ' · ' + p.moves + (p.moves === 1 ? ' move' : ' moves');
+      return { id: p.id, label: (i + 1) + '. ' + p.title + progress + (saved ? ' · saved' : '') + (has('puzzles', p.id) ? ' · solved' : ''),
+        speak: (i + 1) + '. ' + p.title + ', ' + (saved ? 'saved, ' + movesLeft(saved.left) : p.moves + (p.moves === 1 ? ' move' : ' moves')) +
+          (p.chip ? ', with a ' + W.chipById(p.chip).name + '. ' + W.chipById(p.chip).summary : '') + (has('puzzles', p.id) ? ' Solved.' : ''),
+        disabled: !unity, act: () => choosePuzzle(p.id) };
+    });
     choices.push({ id: 'back', label: 'Back', act: () => showMain('puzzles') });
     const done = W.PUZZLES.filter(p => has('puzzles', p.id)).length;
     show({ id: 'puzzles', title: 'Puzzles', keepId, say: 'Puzzles. ' + done + ' of ' + W.PUZZLES.length + ' solved.',
@@ -853,7 +913,7 @@
     const resume = () => { paused = false; send('SetPaused', '0'); showPlay({ say: 'Back to the game. ' + (game && game.playerTurn ? 'Your turn.' : 'The rival\'s turn.') }); };
     show({
       id: 'pause', title: 'Paused', keepId, say: keepId ? null : 'Paused.',
-      paragraphs: ['The game is paused, and the rival waits. It is saved after every move.'],
+      paragraphs: [inPuzzle() ? 'The puzzle is paused. Your position is saved at the start of your turn, after the rival has replied.' : 'The game is paused, and the rival waits. It is saved after every move.'],
       choices: [
         { id: 'resume', label: 'Resume', act: resume },
         ...(lines.length ? [{ id: 'examine', label: 'Examine move', act: () => showExamine(lines, 0) }] : []),
@@ -986,7 +1046,7 @@
   function exitGame() {
     scanner.stop(); speech.cancel(); send('SetPaused', '1');
     if (hub.embedded) { hub.exit(); return; }
-    const said = savedMatch() ? 'Game closed. Your game is saved. You can close this tab now.' : 'Game closed. You can close this tab now.';
+    const said = savedMatch() || W.PUZZLES.some(p => savedPuzzle(p.id)) ? 'Game closed. Your last saved positions are kept. You can close this tab now.' : 'Game closed. You can close this tab now.';
     show({ id: 'closed', title: 'Game closed', paragraphs: [said], say: said, choices: [{ id: 'menu', label: 'Back to main menu', act: () => showMain() }] });
   }
 

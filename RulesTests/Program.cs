@@ -419,6 +419,34 @@ static class Program
                     Is(MatchState.Load(s.Save()).Charges[1][(int)pz.Kit] == 1, "the chip survives a save");
                 }
             });
+        Test("all puzzles restore only their own stable turns, with the remaining move budget", () =>
+        {
+            foreach (var pz in InkPuzzles.All)
+            {
+                var initial = pz.Start();
+                Eq(InkPuzzles.Restore(pz, pz.Moves, initial.Save()).Save(), initial.Save(), "initial " + pz.Id);
+                Is(InkPuzzles.Restore(pz, 0, initial.Save()) == null, "no moves left");
+                Is(InkPuzzles.Restore(pz, pz.Moves + 1, initial.Save()) == null, "extra moves");
+                Is(InkPuzzles.Restore(null, pz.Moves, initial.Save()) == null, "unknown puzzle");
+                Is(InkPuzzles.Restore(pz, pz.Moves, "corrupt") == null, "bad position");
+                if (pz.Moves == 1) continue;
+                var first = InkPuzzles.Solutions(initial, pz.Moves)[0];
+                Is(initial.Apply(first), "player move");
+                Is(InkPuzzles.Restore(pz, pz.Moves - 1, initial.Save()) == null, "rival turn");
+                Console.WriteLine("  first move " + pz.Id + ": " + first.Column + " (" + first.Chip + ")");
+                foreach (var reply in initial.LegalMoves())
+                {
+                    var state = initial.Clone();
+                    Is(state.Apply(reply), "rival reply");
+                    if (state.Ended || state.Pending != null) continue;
+                    var restored = InkPuzzles.Restore(pz, pz.Moves - 1, state.Save());
+                    Is(restored != null, "save survived " + pz.Id);
+                    Eq(restored.Save(), state.Save(), "exact puzzle position");
+                    Is(InkPuzzles.ForcedWin(restored, pz.Moves - 1), "the same forced win remains");
+                    Is(InkPuzzles.Restore(pz, pz.Moves, state.Save()) == null, "wrong move budget");
+                }
+            }
+        });
         Test("a Chilli locks a neighbouring spot on the floor: 2 from a corner, 4 from the middle", () =>
         {
             var s = MatchState.New(new Dictionary<Chip, int> { { Chip.Chilli, 1 } }, null, Side.You, 5, 5, 3, 1, 5);

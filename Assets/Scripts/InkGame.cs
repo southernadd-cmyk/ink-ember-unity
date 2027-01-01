@@ -83,7 +83,8 @@ namespace InkEmber
             public int lockedColumn = -1, forcedColumn = -1, seals;
             public string[] kitIds;            // your chips and charges left
             public int[] kitCharges;
-            public string save = "";           // the position, for the page to keep (only at the start of your turn)
+            public string save = "";           // stable turn position; puzzles have their own envelope
+            public bool puzzleRestoreFailed;   // return control without replacing a saved puzzle
             public int lastColumn = -1, lastRow = -1, lastOwner;
             public int[] wins, threats, gifts;  // on your turn: spots where you can make a line, where the rival
                                                // could, and where your counter would give the rival one above it
@@ -317,6 +318,24 @@ namespace InkEmber
         {
             // "rivalId~position", or with "~takeback" when the page is taking a move back.
             string[] parts = (value ?? "").Split('~');
+            if (parts[0] == "puzzle")
+            {
+                // No takeback or mid-rival-turn puzzle state. On malformed data, let the page
+                // offer a safe fresh start instead of silently replacing progress.
+                Puzzle p = parts.Length == 4 ? InkPuzzles.ById(parts[1]) : null;
+                int left = 0;
+                MatchState resumed = p != null && int.TryParse(parts[2], out left)
+                    ? InkPuzzles.Restore(p, left, parts[3]) : null;
+                if (resumed == null) { Publish(true); return; }
+                StopAllCoroutines();
+                rivalThinking = false; justScored = false; friend = false;
+                rival = RivalStyle.Chef; board = "tower4";
+                puzzle = p; puzzleLeft = left; match = resumed;
+                view.Show(match, true); paused = false;
+                message = p.Title + ". Puzzle restored." + TurnWords() + " " + ChooseWords();
+                Publish();
+                return;
+            }
             if (parts.Length != 2 && parts.Length != 3) return;
             bool takeback = parts.Length == 3 && parts[2] == "takeback";
             MatchState loaded = MatchState.Load(parts[1]);
@@ -376,7 +395,7 @@ namespace InkEmber
             Publish();
         }
 
-        private void Publish()
+        private void Publish(bool puzzleRestoreFailed = false)
         {
             int n = match.Rows * match.Columns;
             bool yours = !match.Ended && (match.Turn == Side.You || friend) && !rivalThinking;
@@ -389,6 +408,7 @@ namespace InkEmber
                 playerTurn = yours, ended = match.Ended, winner = (int)match.Winner, message = message,
                 rival = RivalId, rivalName = RivalName, turnSide = (int)match.Turn, first = (int)match.First,
                 puzzle = puzzle != null ? puzzle.Id : "", puzzleLeft = puzzle != null ? puzzleLeft : 0, puzzleHint = puzzle != null ? puzzle.Hint : "",
+                puzzleRestoreFailed = puzzleRestoreFailed,
                 owners = new int[n], states = new int[n], chips = new int[n], stones = new bool[n], legal = new bool[match.Columns],
                 lockedColumn = yours ? match.LockedColumn : -1, forcedColumn = yours ? match.ForcedColumn : -1, seals = match.Seals[1],
                 lastColumn = match.LastColumn, lastRow = match.LastRow, lastOwner = (int)match.LastSide,
@@ -413,7 +433,9 @@ namespace InkEmber
                 if (match.Pending != null) foreach (int[] option in match.Pending.Options) choices.Add(match.LineWords(option));
                 if (match.Pending == null)
                 {
-                    state.save = puzzle != null ? "" : RivalId + "~" + match.Save();   // puzzles aren't kept
+                    state.save = puzzle != null
+                        ? "puzzle~" + puzzle.Id + "~" + puzzleLeft + "~" + match.Save()
+                        : RivalId + "~" + match.Save();
                     state.wins = match.LineSpots(me).ToArray();
                     state.threats = match.LineSpots(them).ToArray();
                     state.gifts = match.GiftSpots(me).ToArray();

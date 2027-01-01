@@ -52,7 +52,7 @@ function page({ search = '', saved = null, chipsSeen = true } = {}) {
       current = board === 'flat' ? state({ rival, message: 'New game. Your turn. Choose a column.' }) : towerState({ rival, message: 'New game. Your turn. Choose a spot.' });
       w.inkGameState(JSON.stringify(current));
     }
-    if (method === 'LoadState') { current = state({ playerScore: 1, message: 'Game restored. Your turn.' }); w.inkGameState(JSON.stringify(current)); }
+    if (method === 'LoadState' && !arg.startsWith('puzzle~')) { current = state({ playerScore: 1, message: 'Game restored. Your turn.' }); w.inkGameState(JSON.stringify(current)); }
     if (method === 'PlayMove') {
       const [, chip, col] = arg.split('|'), c = Number(col);
       const C = current.columns, owners = current.owners.slice(), states = current.states.slice();
@@ -438,6 +438,43 @@ test('puzzles: listed, started, solved and remembered, with a challenge for all 
   assert.equal(q('screen-title').textContent, 'Solved!');
   assert.ok(choice('Next puzzle: Up a stack'));
   assert.ok(JSON.parse(w.localStorage.getItem('ink-ember-puzzles')).p1, 'remembered');
+  d.window.close();
+});
+
+test('puzzle saves are independent, resume, retain safely on cancel, and clear only on result', () => {
+  const normal = W.toSave(state());
+  const { d, w, q, calls, unity, choice, push } = page({ saved: normal });
+  const puzzleState = towerState({ puzzle: 'p4', puzzleLeft: 1, target: 1,
+    save: 'puzzle~p4~1~v2|4|4|4|1|1|1|0,0|0,0|0,0|x' });
+  w.inkUnityReady(unity);
+  choice('Puzzles: learn to play').click();
+  choice('4. Two at once · 2 moves').click();
+  push(puzzleState);
+  const runs = () => JSON.parse(w.localStorage.getItem('ink-ember-puzzle-runs'));
+  assert.equal(runs().p4.save, puzzleState.save);
+  assert.equal(W.toSave(puzzleState), null);
+  assert.ok(!W.validPuzzleSave(runs().p4, 'p6'));
+  assert.ok(!W.validPuzzleSave({ ...runs().p4, left: 2 }, 'p4'));
+  assert.deepEqual(JSON.parse(w.localStorage.getItem('ink-ember-match')), normal);
+  push({ ...puzzleState, playerTurn: false, save: '' });
+  assert.equal(runs().p4.save, puzzleState.save, 'rival turn keeps previous stable turn');
+  choice('Menu').click(); choice('Main menu').click(); choice('Puzzles: learn to play').click();
+  choice('4. Two at once · 1 move left · saved').click();
+  choice('Start puzzle again…').click(); choice('Keep saved puzzle').click();
+  assert.equal(runs().p4.save, puzzleState.save);
+  choice('Resume puzzle').click();
+  assert.ok(calls.some(c => c[0] === 'LoadState' && c[1] === puzzleState.save));
+  // The real engine's rejection must retain the record and not overwrite any other game.
+  push({ ...puzzleState, puzzleRestoreFailed: true });
+  assert.ok(q('body').textContent.includes('could not be restored'));
+  assert.equal(runs().p4.save, puzzleState.save);
+  choice('Back').click(); choice('4. Two at once · 1 move left · saved').click();
+  choice('Resume puzzle').click(); push(puzzleState);
+  push({ ...puzzleState, ended: true, playerTurn: false, winner: 1, playerScore: 1, save: '' });
+  assert.equal(q('screen-title').textContent, 'Solved!');
+  assert.equal(runs().p4, undefined);
+  assert.ok(JSON.parse(w.localStorage.getItem('ink-ember-puzzles')).p4);
+  assert.deepEqual(JSON.parse(w.localStorage.getItem('ink-ember-match')), normal);
   d.window.close();
 });
 

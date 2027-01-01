@@ -93,6 +93,41 @@ try {
   await choose('Continue game');
   assert.equal(await page.locator('#board-2d .flat-cell.ink').count(), 1);
   assert.equal(await page.locator('#board-2d .flat-cell.ember').count(), 1);
+  // An unfinished puzzle keeps its last stable turn separately from a normal match.
+  await choose('Menu'); await choose('Main menu'); await choose(/^Puzzles/);
+  await switchChoose(/^4\. Two at once/);
+  await page.locator('#board-2d .flat-cell').first().waitFor();
+  await page.waitForTimeout(800);
+  await switchChoose(/^Row B/);
+  await switchChoose(/^B2/);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ink-ember-puzzle-runs') || '{}').p4?.left === 1);
+  const puzzleRuns = () => page.evaluate(() => JSON.parse(localStorage.getItem('ink-ember-puzzle-runs') || '{}'));
+  const beforePuzzle = await puzzleRuns();
+  const counters = await page.locator('#board-2d .flat-cell.ink, #board-2d .flat-cell.ember').count();
+  assert.ok(beforePuzzle.p4.save.startsWith('puzzle~p4~1~v2|'));
+  assert.ok(beforePuzzle.spark1, 'another unfinished puzzle is kept');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('ink-ember-match'))), saved);
+  await choose('Menu'); await choose('Main menu');
+  await page.reload();
+  await choose(/^Puzzles/); await switchChoose(/^4\. Two at once.*saved/);
+  await switchChoose(/^Start puzzle again/);
+  await switchChoose(/^Keep saved puzzle/);
+  assert.deepEqual(await puzzleRuns(), beforePuzzle, 'cancelling a restart retains both positions');
+  await switchChoose(/^Resume puzzle/);
+  assert.equal(await title(), 'Your turn');
+  assert.match(await page.locator('#status').textContent(), /Puzzle restored.*last move/);
+  assert.equal(await page.locator('#board-2d .flat-cell.ink, #board-2d .flat-cell.ember').count(), counters);
+  assert.deepEqual(await puzzleRuns(), beforePuzzle, 'restored exact stable engine position');
+  await choose('Lines to watch');
+  const win = (await page.locator('#readout').textContent()).match(/You can make a line now at ([A-D][1-4])/);
+  assert.ok(win, 'the restored forced win is still available');
+  await switchChoose(new RegExp('^Row ' + win[1][0]));
+  await switchChoose(new RegExp('^' + win[1]));
+  await page.getByRole('heading', { name: 'Solved!', exact: true }).waitFor();
+  assert.equal((await puzzleRuns()).p4, undefined);
+  assert.deepEqual((await puzzleRuns()).spark1, beforePuzzle.spark1);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('ink-ember-match'))), saved);
+  await choose('Main menu'); await choose('Continue game');
   // Reflow without clipping the board or the currently highlighted switch target.
   for (const viewport of [{width:844,height:390},{width:390,height:844},{width:320,height:568}]) {
     await page.setViewportSize(viewport);
@@ -131,5 +166,5 @@ try {
   assert.equal(await unavailable.isDisabled(), true);
   assert.match(await failed.locator('#body').textContent(), /Neither the 3D board nor the 2D game engine could start/);
   await failed.close();
-  console.log('2D browser: 9 puzzle choices, switch-only solved puzzle, real rival turn, flat board, save/resume, compact reflow, one-switch scanning, and failure recovery passed.');
+  console.log('2D browser: 9 puzzle choices, switch-only solved puzzle, real rival turn, flat board, match and independent puzzle save/resume, compact reflow, one-switch scanning, and failure recovery passed.');
 } finally { await browser.close(); server.close(); }

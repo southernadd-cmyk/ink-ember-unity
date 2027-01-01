@@ -60,6 +60,43 @@ namespace InkEmber.Rules
                 Cells = "ryyy.y..yry.yrrry..r.y...yr.yryr...r.r...yr.ry.y.....r...yr.yr.r" },
         };
 
+        // Restore only an unfinished, stable puzzle turn. The regular save format is unchanged.
+        // All authored puzzles require one line and the only special chips in them lock a spot.
+        public static MatchState Restore(Puzzle puzzle, int left, string position)
+        {
+            if (puzzle == null || left < 1 || left > puzzle.Moves) return null;
+            var s = MatchState.Load(position);
+            if (s == null || s.Width != 4 || s.Depth != 4 || s.Rows != 4 || s.Target != 1 ||
+                s.Turn != Side.You || s.First != Side.You || s.LockedColumn != -1 || s.ForcedColumn != -1)
+                return null;
+            var original = puzzle.Start();
+            int[] added = new int[3];
+            int kitUsed = 0;
+            for (int i = 0; i < s.Cells.Length; i++)
+            {
+                var a = original.Cells[i]; var b = s.Cells[i];
+                if (a.State != CellState.Empty)
+                {
+                    if (a.Owner != b.Owner || a.State != b.State || a.Chip != b.Chip) return null;
+                }
+                else if (b.State != CellState.Empty)
+                {
+                    if (b.State != CellState.Live || b.Owner == Side.None ||
+                        (b.Chip != Chip.Plain && (b.Owner != Side.You || b.Chip != puzzle.Kit))) return null;
+                    added[(int)b.Owner]++;
+                    if (b.Chip != Chip.Plain) kitUsed++;
+                }
+            }
+            if (added[1] != puzzle.Moves - left || added[2] != added[1] || kitUsed > 1) return null;
+            for (int side = 1; side <= 2; side++)
+            {
+                if (s.Seals[side] != 0 || s.Coins[side] != 0) return null;
+                for (int k = 0; k < s.Charges[side].Length; k++)
+                    if (s.Charges[side][k] != (side == 1 && k == (int)puzzle.Kit && puzzle.Kit != Chip.Plain ? 1 - kitUsed : 0)) return null;
+            }
+            return s;
+        }
+
         public static Puzzle ById(string id)
         {
             foreach (var p in All) if (p.Id == id) return p;
