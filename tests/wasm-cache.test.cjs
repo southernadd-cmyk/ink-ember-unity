@@ -51,3 +51,11 @@ test('storage denial and wrong MIME still use ordinary fetch; failed startup evi
   const c=setup(); end=c.begin('Build/0123456789abcdef0123456789abcdef.wasm'); await c.window.fetch('Build/0123456789abcdef0123456789abcdef.wasm'); end(false); await settle();
   assert.equal(c.entries.size,0); assert.equal(c.window.fetch,c.original);
 });
+
+test('pinned offline startup bypasses both Unity performance caches',async()=>{
+ const base='https://example.test/game/', wasm='Build/0123456789abcdef0123456789abcdef.wasm';
+ const original=()=>{},settings={codeUrl:wasm};let startup,config,fetchAtStart;
+ const window={fetch:original,inkBuildConfig:settings,inkLoaderSrc:'Build/test.loader.js',inkUnityReady(){},inkUnityProgress(){},inkFallbackLoading(){},inkUnityFailed(){},isSecureContext:true,addEventListener(_event,f){startup=f}};
+ const context={window,location:{origin:new URL(base).origin,search:'?hubOffline=1'},URL,URLSearchParams,document:{baseURI:base,createElement:kind=>kind==='canvas'?{getContext:()=>({getExtension(){}})}:{},querySelector:()=>({}),body:{appendChild(loader){loader.onload()}}},createUnityInstance(_canvas,cfg){config=cfg;fetchAtStart=window.fetch;return Promise.resolve({})},setTimeout:()=>0,clearTimeout(){}};
+ vm.runInNewContext(source,context);startup();await Promise.resolve();assert.equal(config.cacheControl('Build/abc.data'),'no-store');assert.equal(fetchAtStart,original);assert.equal(window.fetch,original);assert.equal(settings.cacheControl,undefined,'do not change the ordinary build config');
+});

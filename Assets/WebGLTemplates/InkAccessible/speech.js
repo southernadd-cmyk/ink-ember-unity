@@ -34,6 +34,12 @@
   // env: {synth, Utterance, setTimer, clearTimer, announce(text), win (the page's own window if left out)}
   function createSpeech(prefs, env) {
     const win = env.win || (typeof window !== 'undefined' ? window : null);
+    const offline = () => !!win && (new URLSearchParams(win.location?.search || '').get('hubOffline') === '1' || win.navigator?.onLine === false);
+    const deviceVoice = () => {
+      let local;
+      try { local = (env.synth ? env.synth.getVoices() : []).filter(v => v.localService === true); } catch (_) { return null; }
+      return local.find(v => v.name === prefs.voiceName) || local.find(v => /^en(?:[-_]|$)/i.test(v.lang || '')) || local[0] || null;
+    };
     let token = 0, timer = null, pending = null;
     let lent = null; // the hub's voice, while it is reading this game's line
 
@@ -69,21 +75,27 @@
       return false;
     }
     function utter(text, { cap, force = false, done } = {}) {
-      env.announce(text);
+      const disconnected = offline();
+      const available = disconnected ? deviceVoice() : null;
+      const readerFallback = disconnected && (!available || !env.synth || !env.Utterance);
+      env.announce(text, { readerFallback });
       if (!prefs.enabled && !force) { cancel(); if (done) done(); return; }
       cancel();
       const t = ++token;
       pending = done || null;
-      if (!force && askHub(text, t)) return;
-      if (!env.synth || !env.Utterance) { settle(); return; }
+      if (!disconnected && !force && askHub(text, t)) return;
+      if (readerFallback || !env.synth || !env.Utterance) { settle(); return; }
       const u = new env.Utterance(text);
-      const v = voice(); if (v) u.voice = v;
+      const v = disconnected ? available : voice(); if (v) u.voice = v;
       u.rate = prefs.rate || 1; u.pitch = prefs.pitch || 1;
       u.volume = force ? Math.max(prefs.volume ?? 1, 0.8) : (prefs.volume ?? 1);
+      let started = false;
+      u.onstart = () => { started = true; };
       const finish = () => { if (t === token) settle(); };
-      u.onend = finish; u.onerror = finish;
-      timer = env.setTimer(finish, cap || Math.min(10000, Math.max(1500, text.length * 85 / (prefs.rate || 1))));
-      try { env.synth.speak(u); } catch (_) { finish(); }
+      const fail = () => { if (t === token && disconnected && !started) env.announce(text, { readerFallback: true }); finish(); };
+      u.onend = finish; u.onerror = fail;
+      timer = env.setTimer(disconnected ? fail : finish, cap || Math.min(10000, Math.max(1500, text.length * 85 / (prefs.rate || 1))));
+      try { env.synth.speak(u); } catch (_) { fail(); }
     }
 
     // Leaving the game stops a line the hub is reading for it.
@@ -97,6 +109,7 @@
       cancel,
       voices() { return englishVoices(env.synth); },
       currentVoice: voice,
+      isOffline: offline, deviceVoice,
     };
   }
 

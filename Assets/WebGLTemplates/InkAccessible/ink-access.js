@@ -76,8 +76,13 @@
     Utterance: window.SpeechSynthesisUtterance || null,
     setTimer: (f, ms) => setTimeout(f, ms), clearTimer: id => clearTimeout(id),
     // Screen readers hear game messages through the live region when the game's own speech is off.
-    announce: text => { if (!voice.enabled) { const a = $('announcer'); a.textContent = ''; a.textContent = text; } },
+    announce: (text, { readerFallback } = {}) => { if (!voice.enabled || readerFallback) { const a = $('announcer'); a.textContent = ''; a.textContent = text; } },
   });
+  function offlineSpeechNote() {
+    if (!speech.isOffline()) return null;
+    if (!voice.enabled) return 'Offline: speech is off; board descriptions remain available.';
+    return speech.deviceVoice() ? 'Offline: using a device voice. Your saved voice is unchanged.' : 'Offline device speech unavailable. The text and screen-reader announcements remain available.';
+  }
   const hub = HubBridge.createBridge(window, scan, voice, {
     onSettings() { if (!voice.enabled) speech.cancel(); scanner.prefsChanged({ fromHub: true }); },
     onDisplay() { applyDisplay(); },
@@ -536,6 +541,7 @@
     if (failed) paras.push({ text: 'The board could not be loaded on this device. ' + failed, className: 'note' });
     else if (!ready) paras.push({ text: 'The board is loading. You can look at How to play and Settings meanwhile.', className: 'note' });
     else if (fallback) paras.push({ text: 'Using the 2D board. The same game and puzzles are available without 3D graphics.', className: 'note' });
+    if (offlineSpeechNote()) paras.push({ text: offlineSpeechNote(), className: 'note' });
     if (saved) paras.push({ text: 'You have a game in progress against ' + saved.rivalName + ': lines, you ' + saved.playerScore + ', rival ' + saved.rivalScore + '.', className: 'note' });
     show({ id: 'main', title: 'Ink & Ember', paragraphs: paras, choices, keepId, redraw, focusId: redraw ? keepId : null, say: redraw && say === 'Ink and Ember. Main menu.' ? null : say });
   }
@@ -1010,6 +1016,7 @@
       { id: 'back', label: 'Back', act: () => settingsBack() },
     ];
     const notes = [];
+    if (offlineSpeechNote()) notes.push({ text: offlineSpeechNote(), className: 'note' });
     if (hub.embedded) notes.push({ text: 'Auto scan, scan speed, speech and voice are shared with the hub. Parking, the brake and Wait for Speech are in the hub\'s own settings.', className: 'note' });
     show({ id: 'settings', title: 'Settings', paragraphs: notes, choices, redraw, keepId, focusId: keepId, say: say ?? (redraw ? null : 'Settings') });
   }

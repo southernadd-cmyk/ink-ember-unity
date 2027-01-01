@@ -52,6 +52,7 @@ function cacheUnityWasm(codeUrl, cacheName, isVersioned) {
 
   window.addEventListener('DOMContentLoaded', () => {
     let mode = 'loading-3d', timer, restoreFetch = () => {};
+    const pinnedOffline = new URLSearchParams(location.search).get('hubOffline') === '1';
     function supported() {
       try {
         const canvas = document.createElement('canvas');
@@ -89,13 +90,14 @@ function cacheUnityWasm(codeUrl, cacheName, isVersioned) {
       }
     }
     if (!supported()) { use2D(); return; }
-    const config = { ...window.inkBuildConfig, showBanner: (_message, type) => { if (type === 'error') use2D(); } };
+    const config = { ...window.inkBuildConfig, ...(pinnedOffline ? { cacheControl: () => 'no-store' } : {}), showBanner: (_message, type) => { if (type === 'error') use2D(); } };
     const loader = document.createElement('script');
     loader.src = window.inkLoaderSrc;
     loader.onload = () => {
       if (mode !== 'loading-3d') return;
       try {
-        restoreFetch = cacheUnityWasm(config.codeUrl, 'ink-ember-versioned-wasm-v1', url=>/\/Build\/[0-9a-f]{32}\.wasm$/.test(url.pathname)&&!url.search);
+        // A verified snapshot is the only source of runtime assets during a pinned launch.
+        if (!pinnedOffline) restoreFetch = cacheUnityWasm(config.codeUrl, 'ink-ember-versioned-wasm-v1', url=>/\/Build\/[0-9a-f]{32}\.wasm$/.test(url.pathname)&&!url.search);
         createUnityInstance(document.querySelector('#unity-canvas'), config, progress => {
           if (mode === 'loading-3d') window.inkUnityProgress(progress);
         }).then(instance => {
