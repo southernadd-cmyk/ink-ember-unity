@@ -141,11 +141,23 @@
   // What the page saves: the engine's own position text (Unity checks it again on LoadState), plus
   // the scores to show on the main menu. Unity only offers a save at the start of your turn.
   function toSave(s) {
-    return s.save ? { v: 2, save: s.save, rivalName: s.rivalName || 'the rival', playerScore: s.playerScore, rivalScore: s.rivalScore } : null;
+    return !s.puzzle && s.save ? { v: 2, save: s.save, rivalName: s.rivalName || 'the rival', playerScore: s.playerScore, rivalScore: s.rivalScore } : null;
   }
   function validSave(m) {
     return !!m && m.v === 2 && typeof m.save === 'string' && /^[a-z]+~v[12]\|/.test(m.save) && m.save.length < 1000 &&
       isInt(m.playerScore, 0, 4) && isInt(m.rivalScore, 0, 4) && typeof m.rivalName === 'string';
+  }
+
+  // The engine checks the position again. A puzzle save can never be an ordinary match.
+  function validPuzzleSave(m, id) {
+    const p = PUZZLES.find(p => p.id === id);
+    return !!p && !!m && m.v === 1 && m.id === id && isInt(m.left, 1, p.moves) &&
+      typeof m.save === 'string' && m.save.length < 1000 && m.save.startsWith('puzzle~' + id + '~' + m.left + '~v2|4|4|4|1|1|1|');
+  }
+  function toPuzzleSave(s) {
+    if (!s.puzzle || !s.playerTurn || s.ended || s.choices.length) return null;
+    const m = { v: 1, id: s.puzzle, left: s.puzzleLeft, save: s.save };
+    return validPuzzleSave(m, m.id) ? m : null;
   }
 
   const height = (s, c) => { let r = 0; while (r < s.rows && s.states[r * s.columns + c] !== EMPTY) r++; return r; };
@@ -317,7 +329,7 @@
   return {
     COLS, ROWS, TARGET, EMPTY, LIVE, STONE, STEAM, WALL, CHIPS, RIVALS, BOARDS, chipById,
     FRIEND, PUZZLES, CHALLENGES,
-    legalPosition, readState, toSave, validSave, columnWords, trayWords, boardWords, scoreWords, kitWords, columnLabel, hintWords, examineLines,
+    legalPosition, readState, toSave, validSave, toPuzzleSave, validPuzzleSave, columnWords, trayWords, boardWords, scoreWords, kitWords, columnLabel, hintWords, examineLines,
     shape, isTower, spotName, spotWord, spotCode, layerWord, chooseWord, listWords,
     moveKinds, columnsFor, movesFor, targetOf,
   };

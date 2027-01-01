@@ -21,7 +21,7 @@ Choose the 4 × 4 × 4 tower, the 5 × 5 × 5 big tower or the flat 7 × 8 board
 - **One switch:** wait for the highlight, then press your switch to choose.
 - **Two switches:** press your Next switch to move the highlight; press your Select switch to choose. Hold Next to go back if you prefer; holding is optional.
 - Matches do not require real-time reactions. The game's HTML controls offer scanning, speech, board review and selectable settings. The Hub's scan, voice and display preferences are supported through the shared bridge.
-- A match can be continued from its saved position. Puzzle completions and achievements are stored; an unfinished puzzle does not save a mid-puzzle position. Hub player profiles have separate saves, and standalone play has its own save keys.
+- A match can be continued from its saved position. Puzzle completions, achievements and each unfinished puzzle’s last stable player turn are stored separately from normal matches. A saved puzzle’s list entry shows moves left and opens Resume or Start again (with a keep-save confirmation). Leaving while the rival replies returns to the preceding stable turn; completed or failed attempts remove only their own unfinished save. Hub player profiles have separate saves, and standalone play has its own save keys.
 - Use Exit game to leave the current session; embedded play can return to the Hub.
 
 The project maintainer reported testing the then-current version of Ink & Ember with one and two physical switches (Pretorian SimplyWorks, Chrome on Windows 11) on 23 December 2026. [Recorded hardware evidence](https://github.com/southernadd-cmyk/switch/blob/main/accessibility.md#evidence-available) applies to that date, not to later releases.
