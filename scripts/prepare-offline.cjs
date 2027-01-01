@@ -13,7 +13,7 @@ function walk(dir=''){
 const runtimeVersion=JSON.parse(fs.readFileSync(path.join(site,'fallback/Browser2D.runtimeconfig.json'))).runtimeOptions.includedFrameworks.find(f=>f.name==='Microsoft.NETCore.App')?.version;
 assert.equal(runtimeVersion,'10.0.16','Update Browser2D official runtime notices to match the published .NET runtime');
 if(!check){fs.copyFileSync(path.join(root,'LICENSE'),path.join(site,'LICENSE'));for(const f of ['LICENSE.TXT','THIRD-PARTY-NOTICES.TXT','RUNTIME-NOTICES.md'])fs.copyFileSync(path.join(root,'Browser2D',f),path.join(site,'fallback',f));fs.copyFileSync(path.join(root,'offline-worker.js'),path.join(site,'offline-worker.js'));}
-const excluded=new Set(['.nojekyll','offline-manifest.json','offline-worker.js','cover.svg','cover.webp','ink-ember.png']);
+const excluded=new Set(['.nojekyll','fallback/.stamp','offline-manifest.json','offline-worker.js','cover.svg','cover.webp','ink-ember.png']);
 const files=walk().filter(f=>!excluded.has(f)&&!/^fallback\/_framework\/[^/]+\.js\.map$/.test(f)).sort();
 const entry=fs.readFileSync(path.join(site,'index.html'),'utf8');
 for(const [key,ext] of [['dataUrl','data'],['frameworkUrl','framework.js'],['codeUrl','wasm'],['inkLoaderSrc','loader.js']]){

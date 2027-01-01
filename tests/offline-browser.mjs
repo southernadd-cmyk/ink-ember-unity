@@ -17,7 +17,7 @@ if(!full){
  await cp(process.env.INK_FALLBACK_BUNDLE||'Browser2D/bin/Release/net10.0/browser-wasm/AppBundle',stage+'/fallback',{recursive:true});
  await cp('offline-worker.js',stage+'/offline-worker.js');
  const walk=async(dir='')=>(await Promise.all((await readdir(join(stage,dir),{withFileTypes:true})).map(async e=>e.isDirectory()?walk(dir+e.name+'/'):dir+e.name))).flat();
- const runtime=(await walk()).filter(f=>!f.endsWith('.map')&&f!=='offline-worker.js');
+ const runtime=(await walk()).filter(f=>!f.endsWith('.map')&&f!=='offline-worker.js'&&f!=='fallback/.stamp');
  execFileSync(process.execPath,['scripts/generate-offline-manifest.cjs',stage,'ink-ember',...runtime],{stdio:'inherit'});
  console.log('PR fixture only: genuine compiled 2D game, no Unity WebGL artifact.');
 }
