@@ -93,3 +93,11 @@ building the fallback: `npm ci && npx playwright install chromium && node tests/
 ## Licence
 
 The [MIT licence](LICENSE) covers this game's own source code only. The Kalam font (SIL Open Font License, `Assets/Resources/OFL-Kalam.txt`) and the museum pictures (CC0, `Assets/WebGLTemplates/InkAccessible/art/CREDITS.txt`) keep their own terms.
+
+## Offline play in the Switch Game Hub
+
+Once enabled for offline play in the Hub, Ink & Ember can be downloaded explicitly from its information screen. Check the size, confirm and wait for verification before disconnecting. The verified package includes both the content-hashed Unity Web renderer and the genuine .NET browser-WASM rules engine, so the same board selection, puzzles and saves work on compatible WebAssembly browsers with or without WebGL. Debug source maps and promotional-only images remain online, outside the download. Removing the downloaded game does not erase any match or unfinished puzzle.
+
+A pinned offline launch uses only its verified release for Unity assets; the existing performance cache remains unchanged for ordinary online launches. Device-local browser speech is used for the temporary offline session, without changing the saved voice preference. If no local voice is available, visible text and the screen-reader announcements remain available and Wait for Speech releases immediately.
+
+The final combined Pages stage is verified by `node scripts/prepare-offline.cjs build/WebGL`; `.NET` runtime notices must match the built browser runtime (currently 10.0.16, copied from its official release), and font and CC0 artwork credits are included. The Unity runtime retains its existing licensed distribution terms; the game's MIT licence does not relicense Unity. The main publish workflow verifies the exact staged release and runs real disconnected browser tests before deployment.

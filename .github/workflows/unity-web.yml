@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -110,6 +111,11 @@ jobs:
           test -f build/WebGL/board-loader.js
           test -f build/WebGL/fallback/main.js
           test -f build/WebGL/fallback/_framework/dotnet.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate and verify complete offline package after both engines are staged
+        run: node scripts/prepare-offline.cjs build/WebGL
       - name: Upload Web build
         uses: actions/upload-artifact@v4
         with:
@@ -117,13 +123,45 @@ jobs:
           path: build/WebGL/
           if-no-files-found: error
 
-      - name: Package for GitHub Pages
+  verify-offline:
+    needs: web-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ink-ember-unity-web
+          path: release/
+      - run: node scripts/prepare-offline.cjs release --check
+      - run: npm ci && npx playwright install --with-deps chromium
+      - name: Test exact combined Unity and 2D release offline before Pages publication
+        env:
+          INK_OFFLINE_STAGE: release
+        run: node tests/offline-browser.mjs
+      - name: Package the verified combined release for GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
-          path: build/WebGL/
+          path: release/
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Wait for the verified Pages artifact to be available
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          for attempt in {1..20}; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == env.ARTIFACT_NAME and .expired == false)] | length') || count=0
+            if [ "$count" = 1 ]; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::Expected exactly one verified deployment artifact"
+          exit 1
 
   deploy:
-    needs: web-build
+    needs: verify-offline
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -132,3 +170,5 @@ jobs:
       - name: Publish to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}

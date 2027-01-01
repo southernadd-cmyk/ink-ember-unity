@@ -7,6 +7,8 @@ on:
       - 'Browser2D/**'
       - '.github/workflows/unity-web.yml'
       - 'tests/**'
+      - 'scripts/**'
+      - 'offline-worker.js'
       - 'package*.json'
       - '.github/workflows/switch-guidance.yml'
 permissions:
@@ -44,3 +46,5 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser-2d.mjs
+      - name: Verify real browser-WASM fallback through pinned offline snapshot
+        run: node tests/offline-browser.mjs
